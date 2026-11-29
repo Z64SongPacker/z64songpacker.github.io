@@ -269,7 +269,7 @@ class Instrument extends RomType{
 // Envelopes contains an array of points: delay + arg
 // They are read sequentially until a terminator is hit (which is a delay with zero or less)
 // So... they can be any size, not limited to what seq64 permits
-class EnvelopePoint{
+export class EnvelopePoint{
     static DISABLE = 0;
     static HANG = -1;
     static GOTO = -2;
@@ -716,7 +716,7 @@ class DecodedSample{
     }
 
     get name (){
-        return this.displayName || `Sample [${this.sampleBankId}] ${this.offset}`;
+        return this.displayName || `Sample ${this.sampleBankId}-${this.offset}`;
     }
 }
 

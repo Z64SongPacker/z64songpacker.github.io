@@ -17,11 +17,12 @@
     <script src="https://cdn.jsdelivr.net/npm/jszip/dist/jszip.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/1.3.8/FileSaver.js"></script>
     <script src="https://unpkg.com/qwerty-hancock/dist/index.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   </head>
   <body>
     <script type="module">
-        import { Bank, Z64Rom } from "./js/bankutils.js";
-        const ctx = new AudioContext();
+        import { Bank, Z64Rom, EnvelopePoint } from "./js/bankutils.js";
+        const audioContext = new AudioContext();
         const voices = new Map();
 
         var oot = null;
@@ -74,7 +75,7 @@
         }
 
         function hideAllViews(){
-            $("#panelBankView, #panelInstrumentView, #panelDrumView").addClass("d-none");
+            $("#panelBankView, #panelInstrumentView, #panelDrumView, #panelEnvelopeView").addClass("d-none");
         }
 
         // ===================================
@@ -177,55 +178,35 @@
                     var decodedSample = rom.findDecodedSample(bank.sampleBankId1, sample?.sampleAddr);
                     var pcm = decodedSample.decodeVadpcm();
                     
-                    const buffer = ctx.createBuffer(1, pcm.length, 32000);   // always 32 kHz, like the game
+                    const buffer = audioContext.createBuffer(1, pcm.length, 32000);   // always 32 kHz, like the game
                     const ch = buffer.getChannelData(0);
                     for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
 
-                    const src = ctx.createBufferSource();
+                    const src = audioContext.createBufferSource();
                     src.buffer = buffer;
                     src.playbackRate.value = Math.min(rate, 3.99996); // 4 or more gets clamped, that's an engine limit
 
-                    src.connect(ctx.destination);
+                    src.connect(audioContext.destination);
                     src.start();
                 });
             });
 
-            //loadDrumView();
-        }
-
-        async function loadDrumView(){
-            hideAllViews();
-            $("#panelDrumView").removeClass("d-none");
-            $("#titleDrumName").text(bank.drumsName);
-
-            buildPiano("#pianoDrums", (midi) => {
-                var drum = "";
-                if(midi < 21 || midi > 21 + bank.drums.length) drum = "none";
-                return `data-zone=${drum}`;
-
-            }, (key, midi, isPress) => {
-                const drum = bank.drums[midi - 21];
-                if(!drum) return null;
-                const sample = bank.samples.find(s => s._offset == drum.sample.sample);
-                const decodedSample = rom.findDecodedSample(bank.sampleBankId1, sample.sampleAddr);
-                
-                if(isPress){
-                    $("#btnDrumSample").text(decodedSample?.name || "None");
-                    $("#txtDrumTuning").val(drum.sample.tuning);
-                    $("#txtDrumPan").val(drum.pan);
-                    $("#txtDrumReleaseRate").val(drum.releaseRate);
-                }
-
-                return {
-                    playbackRate: drum.sample.tuning,
-                    decodedSample: decodedSample,
-                    releaseRate: drum.releaseRate,
-                    pan: drum.pan
-                };
+            // Load all sample selectos
+            const ddlSamples = "#ddlLowPitchSample, #ddlNormalPitchSample, #ddlHighPitchSample, #ddlDrumSample";
+            $(ddlSamples).empty().append(`<option value="">None</option>`);
+            bank.samples.forEach((s, i) => {
+                const decodedSample = rom.findDecodedSample(bank.sampleBankId1, s.sampleAddr)
+                $(ddlSamples).append(`<option value="${s._offset}">[${i}] ${decodedSample.name}</option>`);
             });
+
+            // Load all envelope selectors
+            $("#ddlDrumEnvelope, #ddlInstrumentEnvelope").empty();
+            for(var env of bank.envelopes){
+                $("#ddlDrumEnvelope, #ddlInstrumentEnvelope").append(`<option value="${env._offset}">${env.name}</option>`);
+            }
         }
 
-        async function loadInstrumentView(offset){
+        function loadInstrumentView(offset){
             var instrument = bank.instruments.find((i) => i._offset == offset);
             if(!instrument) return; // TODO: errors!
 
@@ -233,9 +214,9 @@
             $("#panelInstrumentView").removeClass("d-none");
             $("#titleInstrumentName").text(instrument.name);
 
-            $("#btnLowPitchSample").text(rom.findInstrumentSample(bank, instrument, "low")?.name || "None");
-            $("#btnNormalPitchSample").text(rom.findInstrumentSample(bank, instrument, "normal")?.name || "None");
-            $("#btnHighPitchSample").text(rom.findInstrumentSample(bank, instrument, "high")?.name || "None");
+            $("#ddlLowPitchSample").val(instrument.lowPitchSample.sample || "");
+            $("#ddlNormalPitchSample").val(instrument.normalPitchSample.sample || "");
+            $("#ddlHighPitchSample").val(instrument.highPitchSample.sample || "");
 
             $("#txtLowPitchSampleTuning").val(instrument.lowPitchSample.tuning);
             $("#txtNormalPitchSampleTuning").val(instrument.normalPitchSample.tuning);
@@ -244,6 +225,8 @@
             $("#txtLowSplit").val(instrument.normalRangeLo);
             $("#txtHighSplit").val(instrument.normalRangeHi);
             $("#txtInstrumentReleaseRate").val(instrument.releaseRate);
+            $("#ddlInstrumentEnvelope").val(instrument.envelope);
+            loadEnvelopeView(bank.envelopes.find(e => e._offset == instrument.envelope));
         
             // buildInstrumentPiano(instrument);
             buildPiano("#pianoInstrument", (midi) => {
@@ -265,9 +248,52 @@
                 return {
                     playbackRate: tuning * 2 ** ((midi - 60) / 12),
                     decodedSample: rom.findInstrumentSample(bank, instrument, zone),
-                    releaseRate: Number($("#txtInstrumentReleaseRate").val())
+                    releaseRate: Number($("#txtInstrumentReleaseRate").val()),
+                    envelope: bank.envelopes.find(e => e._offset == instrument.envelope)
                 };
             });
+        }
+
+        function loadDrumView(){
+            hideAllViews();
+            $("#panelDrumView").removeClass("d-none");
+            $("#titleDrumName").text(bank.drumsName);
+
+            buildPiano("#pianoDrums", (midi) => {
+                var drum = "";
+                if(midi < 21 || midi > 21 + bank.drums.length) drum = "none";
+                return `data-zone=${drum}`;
+
+            }, (key, midi, isPress) => {
+                const drum = bank.drums[midi - 21];
+                if(!drum) return null;
+                const sample = bank.samples.find(s => s._offset == drum.sample.sample);
+                const decodedSample = rom.findDecodedSample(bank.sampleBankId1, sample.sampleAddr);
+                
+                if(isPress){
+                    $("#ddlDrumSample").val(drum.sample.sample);
+                    $("#txtDrumTuning").val(drum.sample.tuning);
+                    $("#txtDrumPan").val(drum.pan);
+                    $("#txtDrumReleaseRate").val(drum.releaseRate);
+                    $("#ddlDrumEnvelope").val(drum.envelope);
+                    loadEnvelopeView(bank.envelopes.find(e => e._offset == drum.envelope));
+
+                    $("#titleDrumNote").text(`Drum note ${(midi - 21)}`)
+                    $(".key").removeClass("selected");
+                    key.addClass("selected");
+                }
+
+                return {
+                    playbackRate: drum.sample.tuning,
+                    decodedSample: decodedSample,
+                    releaseRate: drum.releaseRate,
+                    pan: drum.pan,
+                    envelope: bank.envelopes.find(e => e._offset == drum.envelope),
+                };
+            });
+
+            // Always show the first note
+            $("#pianoDrums .key[data-midi=21]").trigger("pointerdown");
         }
 
         function buildPiano(pianoId, appendToKey, noteData){
@@ -294,11 +320,11 @@
                 if(!data) return;
 
                 const pcm = data.decodedSample.decodeVadpcm();
-                const buffer = ctx.createBuffer(1, pcm.length, 32000);   // always 32 kHz, like the game
+                const buffer = audioContext.createBuffer(1, pcm.length, 32000);   // always 32 kHz, like the game
                 const ch = buffer.getChannelData(0);
                 for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
 
-                const src = ctx.createBufferSource();
+                const src = audioContext.createBufferSource();
                 src.buffer = buffer;
                 src.playbackRate.value = Math.min(data.playbackRate, 3.99996); // 4 or more gets clamped, that's an engine limit
 
@@ -311,12 +337,14 @@
                 }
 
                 // TODO: ENVELOPES
-                const gain = ctx.createGain();
-                gain.gain.value = 1;
-
+                const currentTime = audioContext.currentTime;
+                const gain = audioContext.createGain();
+                const endsAt = scheduleEnvelope(gain.gain, currentTime, data.envelope);
+                
                 // Start and register this voice
-                src.connect(gain).connect(ctx.destination);
-                src.start();
+                src.connect(gain).connect(audioContext.destination);
+                src.start(currentTime);
+                if(endsAt !== null) src.stop(endsAt + 0.005);
                 src.onended = () => { if (voices.get(midi)?.src === src) voices.delete(midi); };
                 voices.set(midi, {src, gain});
             });
@@ -330,15 +358,51 @@
                 if (!v || data.releaseRate == 0) return;
                 voices.delete(midi);
 
-                const now = ctx.currentTime;
+                const currentTime = audioContext.currentTime;
                 const gain = v.gain.gain;
                 const decaySeconds = Math.max(0.005, gain.value * calculateDecay(data.releaseRate) / 60);
 
-                gain.cancelScheduledValues(now);
-                gain.setValueAtTime(gain.value, now);
-                gain.linearRampToValueAtTime(0, now + decaySeconds);
-                v.src.stop(now + decaySeconds + 0.01);
+                gain.cancelScheduledValues(currentTime);
+                gain.setValueAtTime(gain.value, currentTime);
+                gain.linearRampToValueAtTime(0, currentTime + decaySeconds);
+                v.src.stop(currentTime + decaySeconds + 0.01);
             });
+        }
+
+
+        // ENVELOPE MATH
+        const TICK = 176 / 32000;
+        const delayToTicks = delay => Math.max(1, Math.floor(delay * 0.75));
+        const argToAmplitude = arg => (arg / 32767) ** 2;
+
+        function scheduleEnvelope(gain, currentTime, envelope){
+            const maxSeconds = 30;
+            gain.cancelScheduledValues(currentTime);
+            gain.setValueAtTime(0, currentTime); // Always start at zero
+            let t = currentTime, i = 0, guard = 0;
+
+            while (t - currentTime < maxSeconds && guard++ < 10000) {
+                const p = envelope.points[i];
+                if (p.delay > 0) {
+                    t += delayToTicks(p.delay) * TICK;
+                    gain.linearRampToValueAtTime(argToAmplitude(p.arg), t);
+                    i++;
+
+                } else if (p.delay == EnvelopePoint.HANG) {
+                    return null
+
+                } else if (p.delay == EnvelopePoint.DISABLE) {
+                    gain.setValueAtTime(0, t);
+                    return t;
+
+                } else if (p.delay == EnvelopePoint.GOTO) {
+                    i = p.arg;
+
+                } else if (p.delay == EnvelopePoint.RESTART) {
+                    t += TICK; i = 0;
+                }
+            }
+            return null;
         }
     
         // Imitate the decay table that exists in the vanilla engine for accuracy
@@ -353,6 +417,82 @@
             else if(releaseRate >= 16) return 4 * (143 - releaseRate);
             else if(releaseRate >= 1) return 60 * (23 - releaseRate);
             else return 0;
+        }
+
+        // =======================
+
+        const envelopeChart = document.getElementById('envelopeChart');
+        const chart = new Chart(envelopeChart, {
+            type: 'line',
+            data: {
+                datasets: [{
+                    label: "Amplitude over time",
+                    data: [],
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                animation: false,
+                scales: {
+                    x: {
+                        type: "linear",
+                        beginAtZero: true,
+                        title: {
+                            display: true,
+                            text: 'Time (ms)'
+                        }
+                    },
+                    y: {
+                        min: 0,
+                        max: 100,
+                        title: {
+                            display: true,
+                            text: 'Amplitude (%)'
+                        }
+                    }
+                }
+            }
+        });
+        async function loadEnvelopeView(envelope){
+            $("#panelEnvelopeView").removeClass("d-none");
+            $("#titleEnvelopeName").text(envelope.name);
+
+            var currentDelay = 0;
+            const data = chart.data.datasets[0].data;
+            chart.data.labels = [];
+            data.length = 0;
+            data.push({x: 0, y: 0}); // Envelops always start from zero, so they ramp up
+
+            $("#panelEnvelopeTable").empty();
+            envelope.points.forEach((point, i) => {
+                if(point.delay > 0){
+                    $("#panelEnvelopeTable").append(
+                        `<div class="row align-items-center g-3 px-3">
+                            <b class="mb-0 col-auto" style="width: 100px">Point ${i}</b>
+                            <label class="col-auto">Delay:</label>
+                            <input type="text" id="txtEnvelopeTime${i}" class="form-control col" value="${point.delay}" />
+                            <label class="col-auto">Amplitude:</label>
+                            <input type="text" id="txtEnvelopeAmplitude${i}" class="form-control col" value="${point.arg}" />
+                            <i id="btnRemoveEnvelopePoint0" class="icon-button col-auto fa-solid fa-minus" title="Remove this envelope point"></i>
+                        </div>
+                        <hr class="my-2">`
+                    );
+                    
+                    currentDelay += point.delay;
+                    chart.data.labels.push(`Point ${i}`);
+                    const amplitude = argToAmplitude(point.arg) * 100;
+                    const ticks = delayToTicks(currentDelay);
+                    const time = ticks * TICK;
+                    data.push({x: time, y: amplitude});
+
+                // Write the terminator
+                } else{
+                    $("#ddlEnvelopeTerminator").val(point.delay);
+                    // TODO: IMPLEMENT GOTO TERMINATOR !
+                }
+            });
+
+            chart.update();
         }
 
         // =======================
@@ -464,7 +604,7 @@
                             <h5 class="text-center">Low pitch sample</h5>
                             <div class="form-group mb-3">
                                 <label>Sample:</label>
-                                <button type="button" id="btnLowPitchSample" class="form-control">None</button>
+                                <select id="ddlLowPitchSample" class="form-control"></select>
                             </div>
                             <div class="form-group mb-3">
                                 <label>Tuning:</label>
@@ -477,7 +617,7 @@
                             <h5 class="text-center">Normal pitch sample</h5>
                             <div class="form-group mb-3">
                                 <label>Sample:</label>
-                                <button type="button" id="btnNormalPitchSample" class="form-control">None</button>
+                                <select id="ddlNormalPitchSample" class="form-control"></select>
                             </div>
                             <div class="form-group mb-3">
                                 <label>Tuning:</label>
@@ -490,7 +630,7 @@
                             <h5 class="text-center">High pitch sample</h5>
                             <div class="form-group mb-3">
                                 <label>Sample:</label>
-                                <button type="button" id="btnHighPitchSample" class="form-control">None</button>
+                                <select id="ddlHighPitchSample" class="form-control"></select>
                             </div>
                             <div class="form-group mb-3">
                                 <label>Tuning:</label>
@@ -513,14 +653,23 @@
                         </div>
                     </div>
 
-                    <div class="mb-3">
+                    <div class="col-12 mb-3">
                         <div id="pianoInstrument" class="piano"></div>
                     </div>
-                </div>
 
-                <div class="form-group">
-                    <label>Release rate:</label>
-                    <input id="txtInstrumentReleaseRate" class="form-control" />
+                    <div class="col-6">
+                        <div class="form-group">
+                            <label>Envelope:</label>
+                            <select id="ddlInstrumentEnvelope" class="form-control"></select>
+                        </div>
+                    </div>
+
+                    <div class="col-6">
+                        <div class="form-group">
+                            <label>Release rate:</label>
+                            <input id="txtInstrumentReleaseRate" class="form-control" />
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -535,26 +684,32 @@
                 </div>
                 <hr>
 
-                <div class="card p-3 mb-3">
+                <div class="card border-success-subtle bg-success-subtle p-3 mb-3">
+                    <h5 id="titleDrumNote" class="text-center">Drum note 0</h5>
                     <div class="row g-2">
-                        <div class="col-3 mb-3">
+                        <div class="col-4 mb-3">
                             <label>Sample:</label>
-                            <button type="button" id="btnDrumSample" class="form-control">None</button>
+                            <select id="ddlDrumSample" class="form-control"></select>
                         </div>
 
-                        <div class="col-3 mb-3">
+                        <div class="col-4 mb-3">
                             <label>Tuning:</label>
                             <input id="txtDrumTuning" class="form-control" />
                         </div>
 
-                        <div class="col-3 mb-3">
+                        <div class="col-4 mb-3">
                             <label>Pan:</label>
                             <input id="txtDrumPan" class="form-control" />
                         </div>
 
-                        <div class="col-3 mb-3">
+                        <div class="col-4 mb-3">
                             <label>Release rate:</label>
                             <input id="txtDrumReleaseRate" class="form-control" />
+                        </div>
+
+                        <div class="col-4 mb-3">
+                            <label>Envelope:</label>
+                            <select id="ddlDrumEnvelope" class="form-control"></select>
                         </div>
                     </div>
                 </div>
@@ -565,10 +720,38 @@
             </div>
 
 
-            <!----------------------------------- SFX VIEW ------------------------------------->
-
-
-
+            <!-------------------------------- ENVELOPE VIEW ---------------------------------->
+            <div id="panelEnvelopeView" class="p-3 pt-0">
+                <hr class="mt-0 mb-3">
+                <div class="row align-items-center g-2 mb-3">
+                    <h5 class="col-auto mb-0 opacity-25">Envelope:</h5>
+                    <h5 id="titleEnvelopeName" class="col mb-0">Envelope name</h5>
+                </div>
+                <div class="row">
+                    <div class="col">
+                        <div class="card bg-body-secondary py-2">
+                            <div id="panelEnvelopeTable"></div>
+                            
+                            <div class="row align-items-center g-3 px-3">
+                                <b class="mb-0 col-auto" style="width: 100px">Terminator</b>
+                                <label class="col-auto">Type:</label>
+                                <select id="ddlEnvelopeTerminator" class="form-control col">
+                                    <option value="0">DISABLE | Level becomes 0 immediatly</option>
+                                    <option value="-1">HANG | Hold current level until note-off</option>
+                                    <option value="-2">GOTO | Jumps to point and keeps going</option>
+                                    <option value="-3">RESTART | Starts envelope from starting point, without reseting level</option>
+                                </select>
+                            </div>
+                            <hr class="my-2">
+                            <button id="btnAddNewEnvelopePoint" class="btn"><i class="fa-solid fa-plus me-2"></i>Add envelope point</button>
+                        </div>
+                    </div>
+                    <div class="col">
+                        <canvas id="envelopeChart"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div style="height: 100px"></div>
         </div>
 
     </div>

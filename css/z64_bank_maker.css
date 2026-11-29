@@ -66,6 +66,16 @@
     color: color-mix(in srgb, black 70%, var(--bs-danger));
 }
 
+.key.selected{
+    border: 1px solid var(--bs-success-border-subtle);
+}
+.key-white.selected{
+    color: color-mix(in srgb, white 60%, var(--bs-success));
+}
+.key-black.selected{
+    color: color-mix(in srgb, black 40%, var(--bs-success));
+}
+
 .key[data-tuning-limit]{
     filter: saturate(140%) contrast(50%);
 }

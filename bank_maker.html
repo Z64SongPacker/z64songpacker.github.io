@@ -20,13 +20,29 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   </head>
   <body>
+    <script type="importmap">
+    {
+      "imports": {
+        "@popperjs/core": "https://cdn.jsdelivr.net/npm/@popperjs/core@2.11.8/dist/esm/popper.min.js",
+        "bootstrap": "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.esm.min.js"
+      }
+    }
+    </script>
     <script type="module">
+        import * as bootstrap from "bootstrap";
         import { Bank, Z64Rom, EnvelopePoint } from "./js/bankutils.js";
         const audioContext = new AudioContext();
         const voices = new Map();
 
+        const libraryModal = bootstrap.Modal.getOrCreateInstance('#modalBankSelection'); 
+
+        // Vanilla sources
         var oot = null;
+        var ootRom = null;
         var mm = null;
+        var mmRom = null;
+
+        // Current
         var rom = null;
         var bank = null;
 
@@ -61,11 +77,15 @@
             await loadRom();
 
             // Load the banks and samples
-            if(oot != null) rom = new Z64Rom(oot);
+            if(oot != null) ootRom = new Z64Rom(oot);
+            
+            // Set the current game
+            rom = ootRom;
 
             // Load main orchestra
             bank = rom.banks[3];
             await loadBank();
+            await loadLibrary();
 
             /*for(var sample of rom.sampleBanks[0].samples.sort(function(a, b) { return Number(a.offset) - Number(b.offset); })){
                 console.log(`${sample.offset}: "",`);
@@ -74,15 +94,28 @@
             $("#loadingOverlay").addClass("d-none");
         }
 
+        function loadLibrary(){
+
+            $("#collapseOoTBanks").empty();
+            ootRom.banks.forEach((b, i) => {
+                $(`#collapseOoTBanks`).append(buildSelector(`btnOoTBank${i}`, i, "sliders", b.name));
+                $(`#btnOoTBank${i}`).on("click", async () => {
+                    /*bank = ootRom.banks[i];
+                    await loadBank();
+                    libraryModal.hide();*/
+                });
+            });
+        }
+
+        // ==========================
+
         function hideAllViews(){
             $("#panelBankView, #panelInstrumentView, #panelDrumView, #panelEnvelopeView").addClass("d-none");
         }
 
-        // ===================================
-
-        function buildSelector(index, name){
-            return `<div class="btn-file row g-0">
-                        <span class="col-auto me-3 opacity-25" style="margin-left: .3rem"><i class="fa-solid fa-rotate-90 fa-arrow-turn-up"></i></span>
+        function buildSelector(id, index, icon, name){
+            return `<div class="btn-file row g-0" id="${id}">
+                        <span class="col-auto px-2 opacity-25 border-start"><i class="fa-solid fa-${icon}"></i></span>
                         <span class="col-auto opacity-50" style="width: 20px">[${index}]</span>
                         <span class="col ms-3">${name}</span>
                     </div>`;
@@ -96,21 +129,30 @@
             $("#panelBankView").removeClass("d-none");
             $("#titleBankName").text(bank.name);
 
+            console.log(bank.name);
+
             // Load the instruments for the sidebar
             $("#collapseInstruments").empty();
-            bank.instruments.forEach((inst, i) => $(`#collapseInstruments`).append(buildSelector(i, inst.name)));
+            bank.instruments.forEach((inst, i) => {
+                $(`#collapseInstruments`).append(buildSelector(`btnInstrument${i}`, i, "guitar", inst.name));
+                $(`#btnInstrument${i}`).on("click", () => loadInstrumentView(inst._offset));
+            });
 
             // Load the decoded samples, for easy finding afterwards
             // No manual editing of books or loops >:I
             $("#collapseSamples").empty();
             bank.samples.forEach((sample, i) => {
                 var decodedSample = rom.findDecodedSample(bank.sampleBankId1, sample.sampleAddr);
-                $(`#collapseSamples`).append(buildSelector(i, decodedSample.name));
+                $(`#collapseSamples`).append(buildSelector(`btnSample${i}`, i, "wave-square", decodedSample.name));
+                // TODO: ... Do this when import custom samples is done
             });
 
             // Load the envelopes
             $("#collapseEnvelopes").empty();
-            bank.envelopes.forEach((env, i) => $(`#collapseEnvelopes`).append(buildSelector(i, env.name)));
+            bank.envelopes.forEach((env, i) => {
+                $(`#collapseEnvelopes`).append(buildSelector(`btnEnvelope${i}`, i, "envelope", env.name));
+                $(`#btnEnvelope${i}`).on("click", () => loadEnvelopeView(env, true));
+            });
 
             // Load the instrument slots
             $("#panelInstrumentSelector").empty();
@@ -296,6 +338,8 @@
             $("#pianoDrums .key[data-midi=21]").trigger("pointerdown");
         }
 
+        // ============================
+
         function buildPiano(pianoId, appendToKey, noteData){
             // Add the keys
             $(pianoId).empty();
@@ -453,7 +497,10 @@
                 }
             }
         });
-        async function loadEnvelopeView(envelope){
+        async function loadEnvelopeView(envelope, standalone = false){
+            if(standalone) hideAllViews();
+            $("#btnEnvelopeBackToMain, #hrEnvelopeViewBottom").toggleClass("d-none", !standalone);
+            $("#hrEnvelopeViewTop").toggleClass("opacity-0", standalone)
             $("#panelEnvelopeView").removeClass("d-none");
             $("#titleEnvelopeName").text(envelope.name);
 
@@ -506,9 +553,17 @@
         $(function(){
             init();
 
+            // Side bar
+            $("#btnHeader").on("click", loadBank);
+            $("#btnDrums").on("click", loadDrumView);
+
             // Store ROMs on OPFS so the user doesn't need to re-add it every time
             $("#filerom").on("change", saveRom);
             $(".btnBackToMain").on("click", loadBank);
+
+            var modal = bootstrap.Modal.getOrCreateInstance('#modalBankSelection');
+            modal.show();
+            
         });
     </script>
 
@@ -521,34 +576,33 @@
             </div>-->
 
             <h5>Bank Name</h5>
-            <hr>
 
-            <div id="btnHeader" class="btn-folder row align-items-center">
-                <i class="col-auto fa-solid fa-folder mx-2"></i>
+            <div id="btnHeader" class="btn-folder row align-items-center border-top">
+                <i class="col-auto fa-solid fa-fw fa-file mx-2"></i>
                 <b class="col text-left">Header</b>
+            </div>
+
+            <div id="btnDrums" class="btn-folder row align-items-center">
+                <i class="col-auto fa-solid fa-fw fa-drum mx-2"></i>
+                <b class="col text-left">Drums</b>
             </div>
             
             <div id="btnInstruments" class="btn-folder row align-items-center">
-                <i class="col-auto fa-solid fa-folder mx-2"></i>
+                <i class="col-auto fa-solid fa-fw fa-guitar mx-2"></i>
                 <b class="col text-left">Instruments</b>
                 <i class="col-auto fa-solid fa-caret-down me-2 mt-1"></i>
             </div>
             <div id="collapseInstruments" class="collapse show"></div>
 
-            <div id="btnDrums" class="btn-folder row align-items-center">
-                <i class="col-auto fa-solid fa-folder mx-2"></i>
-                <b class="col text-left">Drums</b>
-            </div>
-
             <div id="btnSamples" class="btn-folder row align-items-center">
-                <i class="col-auto fa-solid fa-folder mx-2"></i>
+                <i class="col-auto fa-solid fa-fw fa-wave-square mx-2"></i>
                 <b class="col text-left">Samples</b>
                 <i class="col-auto fa-solid fa-caret-down me-2 mt-1"></i>
             </div>
             <div id="collapseSamples" class="collapse show"></div>
 
             <div id="btnEnvelopes" class="btn-folder row align-items-center">
-                <i class="col-auto fa-solid fa-folder mx-2"></i>
+                <i class="col-auto fa-solid fa-fw fa-envelope mx-2"></i>
                 <b class="col text-left">Envelopes</b>
                 <i class="col-auto fa-solid fa-caret-down me-2 mt-1"></i>
             </div>
@@ -722,11 +776,13 @@
 
             <!-------------------------------- ENVELOPE VIEW ---------------------------------->
             <div id="panelEnvelopeView" class="p-3 pt-0">
-                <hr class="mt-0 mb-3">
+                <hr id="hrEnvelopeViewTop" class="mt-0 mb-3">
                 <div class="row align-items-center g-2 mb-3">
+                    <i id="btnEnvelopeBackToMain" class="btnBackToMain col-auto icon-button fa-lg fa-solid fa-arrow-left"></i>
                     <h5 class="col-auto mb-0 opacity-25">Envelope:</h5>
                     <h5 id="titleEnvelopeName" class="col mb-0">Envelope name</h5>
                 </div>
+                <hr id="hrEnvelopeViewBottom">
                 <div class="row">
                     <div class="col">
                         <div class="card bg-body-secondary py-2">
@@ -753,7 +809,70 @@
             </div>
             <div style="height: 100px"></div>
         </div>
-
     </div>
+
+
+    <!-- LIBRARY -->
+    <div class="modal fade" id="modalBankSelection" tabindex="-1">
+      <div class="modal-dialog modal-fullscreen">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h1 class="modal-title fs-5">Bank library</h1>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <div class="row" id="panelBankLibrary">
+                
+                <div class="col-3 border-end">
+                    
+                    <div id="btnCustomBanks" class="btn-folder row align-items-center">
+                        <b class="col text-left">Custom banks</b>
+                        <i class="col-auto fa-solid fa-caret-down me-2 mt-1"></i>
+                    </div>
+                    <div id="collapseCustomBanks" class="collapse show"></div>
+
+                    <div id="btnOoTBanks" class="btn-folder row align-items-center">
+                        <b class="col text-left">Ocarina of Time</b>
+                        <i class="col-auto fa-solid fa-caret-down me-2 mt-1"></i>
+                    </div>
+                    <div id="collapseOoTBanks" class="collapse show"></div>
+
+                    <div id="btnMMBanks" class="btn-folder row align-items-center">
+                        <b class="col text-left">Majora's Mask</b>
+                        <i class="col-auto fa-solid fa-caret-down me-2 mt-1"></i>
+                    </div>
+                    <div id="collapseMMBanks" class="collapse show"></div>
+                </div>
+
+                <div class="col-9">
+                    <div class="row align-items-center">
+                        <span class="col-auto">Object type:</span>
+                        <select id="ddlBankObjectSelector" class="col form-control">
+                            <option>Instruments</option>
+                            <option>Drums</option>
+                            <option>Samples</option>
+                            <option>Envelopes</option>
+                        </select>
+                    </div>
+                    
+                    <div></div>
+
+                    <!-- ADD COMBOBOX FOR PART SELECTION (like seq64 1.0: INSTRUMENT, DRUM, SAMPLE, ENVELOPE) -->
+                    <!-- ADD BUTTONS FOR OPEN, OPEN AS NEW, DELETE -->
+
+
+
+                </div>
+
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+
+    <!-- TODO: SAMPLE CREATOR -->
+
+
   </body>
 </html>

@@ -613,7 +613,7 @@
       }
 
       async function loadRepo(){
-        //try{
+        try{
           showLoadingOverlay();
           $("#panelErrorView, #panelSongView, #panelGameView").addClass("d-none");
 
@@ -735,14 +735,15 @@
 
           // Load default song view
           loadSongsList([]);
+          loadSongHistory();
 
           // We finish the loading
           $("#panelSongView, #panelGameView").removeClass("d-none");
           hideLoadingOverlay();
 
-        //} catch(e){
-        //  loadErrorViewWithMessage("An unknown error has ocurred: " + e);
-        //}
+        } catch(e){
+          loadErrorViewWithMessage("An unknown error has ocurred: " + e);
+        }
       }
       function loadErrorView(response){
         var errorMessage = "";
@@ -765,6 +766,8 @@
         $("#ddlFilterMusicGroups").val("");
         $("#ddlFilterComposers").val("");
         $("#ddlFilterConverters").val("");
+        $("#txtFilterUploadDateFrom").val("");
+        $("#txtFilterUploadDateTo").val("");
         $("#cbxFilterIsMMRS").prop("checked", true);
         $("#cbxFilterIsOOTRS").prop("checked", true);
         $("#cbxFilterVanillaBank").prop('checked', true);
@@ -780,6 +783,9 @@
         var filterMusicGroups = $("#ddlFilterMusicGroups").val();
         var filterComposers = $("#ddlFilterComposers").val(); // TODO: Convert these ones into select multiples... with chosen
         var filterConverters = $("#ddlFilterConverters").val();
+        var filterUploadDateFrom = $("#txtFilterUploadDateFrom").val() ? Date.parse($("#txtFilterUploadDateFrom").val()) : null;
+        var filterUploadDateTo = $("#txtFilterUploadDateTo").val() ? Date.parse($("#txtFilterUploadDateTo").val()) : null;
+
         var filterIsMMRS = $("#cbxFilterIsMMRS").is(":checked");
         var filterIsOOTRS = $("#cbxFilterIsOOTRS").is(":checked");
         var filterVanillaBank = $("#cbxFilterVanillaBank").is(":checked");
@@ -791,15 +797,18 @@
         var filterDebugNoLufs = applyDebugFilters && $("#cbxFilterDebugNoLufs").is(":checked");
         var filterDebugNoPreview = applyDebugFilters && $("#cbxFilterDebugNoPreview").is(":checked");
 
-        console.log(filterIsMMRS + " | " + filterIsOOTRS)
-
         filteredDatabase = database.filter(s => {
+          const creationDate = Date.parse(s.creationDate);
+          //console.log(`${filterUploadDateFrom} >= ${creationDate} --> ${(filterUploadDateFrom >= creationDate)}`);
           return (filterGameName ? s.game.toLowerCase().includes(filterGameName.toLowerCase()) : true) &&
                  (filterSongName ? s.song.toLowerCase().includes(filterSongName.toLowerCase()) : true) &&
                  (filterSequenceType ? (s.type == filterSequenceType) : true) &&
                  (filterMusicGroups ? (s.categories ?? []).includes(filterMusicGroups) : true) &&
                  (filterComposers ? (s.composers ?? []).includes(filterComposers) : true) &&
                  (filterConverters ? (s.converters ?? []).includes(filterConverters) : true) &&
+
+                 (filterUploadDateFrom ? (creationDate >= filterUploadDateFrom) : true) &&
+                 (filterUploadDateTo ? (creationDate <= filterUploadDateTo) : true) &&
                  
                  ((filterIsMMRS ? (s.file.endsWith(".mmrs") || s.isCrossGame) : false) ||
                  (filterIsOOTRS ? (s.file.endsWith(".ootrs") || s.isCrossGame) : false)) &&
@@ -1309,6 +1318,52 @@
         $("#lbTotalSelected").text(count + "/" + filteredDatabase.length);
       }
 
+
+      function loadSongHistory(){
+        var offset = new Date();
+        offset.setDate(offset.getDate() - 45);
+        
+        var recentSongs = database.filter(s => Date.parse(s.creationDate) >= offset.getTime());
+        recentSongs.sort((a, b) => Date.parse(b.creationDate) - Date.parse(a.creationDate));
+
+        var lastDate = null;
+        recentSongs.forEach((s, i) => {
+          const date = new Date(Date.parse(s.creationDate));
+          if(date.toDateString() !== lastDate?.toDateString()){
+            $("#ulHistory").append(`
+              <li>
+                <h5 class="dropdown-header ${lastDate ? "border-top mt-3" : ""}">
+                  Uploaded on ${date.toLocaleString('es-US', { month: 'short' })} ${date.getDate()+1}, ${date.getFullYear()}
+                </h5>
+              </li>
+            `);
+            lastDate = date;
+          }
+
+          $("#ulHistory").append(`
+            <li>
+              <div class="dropdown-item-text text-wrap py-2" style="line-height: 1.25rem">
+                <div class="row align-items-center g-3">
+                  <div class="col">
+                    <span>${s.game}</span><br>
+                    <b>${s.song}</b>
+                  </div>
+                  <div class="col-auto text-right">
+                    <span class="small opacity-50">by ${s.converters?.join(", ") || "Unknown"}</span>
+                  </div>
+                  <i id="btnHistoryPreview${i}" class="col-auto fa-solid fa-play" style="cursor: pointer" title="Preview"></i>
+                </div>
+              </div>
+            </li>
+          `);
+
+          $(`#btnHistoryPreview${i}`).on("click", function(event){
+            event.stopPropagation();
+            previewShuffleHistory = [];
+            previewSong(s);
+          });
+        });
+      }
 
 
 
@@ -2017,7 +2072,17 @@
           </a>
         </li>
         <span class="mx-1 pt-2 opacity-25">|</span>
+
         <li class="nav-item dropdown">
+          <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+            <i class="fa-solid fa-clock me-2"></i>Upload history
+          </a>
+          <ul class="dropdown-menu" data-bs-popper="static" id="ulHistory" style="min-width: 500px; max-height: calc(100vh - 130px); overflow-y: scroll">
+
+          </ul>
+        </li>
+
+        <li class="nav-item dropdown d-none">
           <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
             <i class="fa-solid fa-book-open me-2"></i>Resources
           </a>
@@ -2505,6 +2570,17 @@
               </select>
             </div>
 
+            <div class="form-group col-md-6 mb-3">
+              <label>Upload date: From ─</label>
+              <input type="date" id="txtFilterUploadDateFrom" class="form-control" />
+            </div>
+            <div class="form-group col-md-6 mb-3">
+              <label>To</label>
+              <input type="date" id="txtFilterUploadDateTo" class="form-control" />
+            </div>
+
+            <hr>
+
             <div class="form-group col-12 mb-3">
               <label>Format:</label>
               <div class="form-check">
@@ -2533,7 +2609,7 @@
               </div>
             </div>
 
-            <div class="form-group col-12 mb-3" id="panelFilterDebug">
+            <div class="form-group col-12 mb-3 d-none" id="panelFilterDebug">
               <label>Debug filters:</label>
               <div class="form-check">
                 <input type="checkbox" class="form-check-input" id="cbxFilterDebugNoLufs" checked>

@@ -96,3 +96,17 @@
     cursor: default;
     background-color: color-mix(in srgb, currentColor 80%, white);
 }
+
+
+.btn-folder{
+    padding: 2px 0 2px 10px;
+    cursor: pointer;
+}
+.btn-file{
+    padding: 2px 0 2px 25px;
+    background-color: var(--bs-dark-bg-subtle);
+    cursor: pointer;
+}
+.btn-folder:hover, .btn-file:hover{
+    background-color: var(--bs-tertiary-bg);
+}

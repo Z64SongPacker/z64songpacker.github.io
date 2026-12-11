@@ -78,6 +78,7 @@
       var isYouTubePreview = false;
       var previewSongId = -1;
       var previewShuffleHistory = [];
+      var previewPlaybackMode = "ALL";
 
       var offsetDate = new Date();
       var offsetDays = 10; // TODO: Add this as a custom user property! 
@@ -678,7 +679,7 @@
             }
           }
 
-          // Sort by series, then by game, then by song
+          // Sort by series, then by game, then by type, then by song
           // Since we use these indexes for playlist, they need to be in the proper order...
           setLoadingOverlayText("Finishing touches...");
           database.sort((a, b) => {
@@ -687,9 +688,10 @@
 
             const seriesSort = seriesA.localeCompare(seriesB);
             const gameSort = a.game.localeCompare(b.game);
+            const typeSort = a.type.localeCompare(b.type);
             const songSort = a.song.localeCompare(b.song);
 
-            return seriesSort || gameSort || songSort;
+            return seriesSort || gameSort || typeSort || songSort;
           });
           
           // We will use an index to map quickly. But when we want to export/import, we will use the uuid.
@@ -1919,9 +1921,24 @@
           updatePreviewControls();
         });
         
+        function findNextSong(currentIndex, move){
+          const playbackDatabase = database.filter(s => (previewPlaybackMode == "BGM" && s.type == "bgm") || (previewPlaybackMode == "FANFARE" && s.type == "fanfare") || previewPlaybackMode == "ALL");
+          const i = playbackDatabase.findIndex(s => s.index == currentIndex);
+          console.log("CURRENT INDEX " + i);
+          if(move == 0){
+            // Random next | TODO: PREVENT DUPLICATES
+            const newRandomIndex = Math.floor(Math.random() * playbackDatabase.length);
+            return playbackDatabase[newRandomIndex];
+
+          } else {
+            // Normal next or back by an amount... any overflow loops the database
+            return playbackDatabase[i + move] ?? playbackDatabase[(move > 0) ? 0 : (playbackDatabase.length - 1)];
+          }
+        }
+
         $(".btnAudioNext").on("click", function(){
           var isShuffle = $(".btnAudioShuffle").hasClass("selected");
-          var song = database.find(s => s.index == (previewSongId + 1));
+          var song = findNextSong(previewSongId, +1);
           if(isShuffle) {
             // If we did go back in shuffle mode, go to the same songs we were in
             var historyIndex = previewShuffleHistory.indexOf(previewSongId);
@@ -1930,10 +1947,9 @@
 
             // If nothing in the history, go to a new song
             } else{
-              var newRandomIndex = Math.floor(Math.random() * database.length);
               if(previewShuffleHistory.length == 0) previewShuffleHistory.push(previewSongId); // Add the current song also, so we can get back to it...
-              previewShuffleHistory.push(newRandomIndex);
-              song = database.find(s => s.index == newRandomIndex);
+              song = findNextSong(previewSongId, 0);
+              previewShuffleHistory.push(song.index);
             }
           }
           if(song) previewSong(song);
@@ -1941,7 +1957,7 @@
 
         $(".btnAudioPrevious").on("click", function(){
           var isShuffle = $(".btnAudioShuffle").hasClass("selected");
-          var song = database.find(s => s.index == (previewSongId - 1));
+          var song = findNextSong(previewSongId, -1);
           if(isShuffle){
             // If we have a history, go there, but if not, don't do anything
             var historyIndex = previewShuffleHistory.indexOf(previewSongId);
@@ -1974,6 +1990,13 @@
             audio.currentTime = seekTime;
           }
           updatePreviewControls();
+        });
+
+        $(".btnAudioPlaybackMode").on("click", function(){
+          if(previewPlaybackMode == "ALL") previewPlaybackMode = "BGM";
+          else if(previewPlaybackMode == "BGM") previewPlaybackMode = "FANFARE";
+          else previewPlaybackMode = "ALL";
+          $(this).text(previewPlaybackMode).toggleClass("selected", previewPlaybackMode != "ALL");
         });
         
         $(".btnAudioSelected").on("click", function(){
@@ -2483,7 +2506,8 @@
 
               <div class="col-4">
                 <div class="row align-items-center">
-                  <i class="btnAudioSelected icon-button col-auto fa-regular fa-lg fa-heart ms-auto" title="Mark as selected"></i>
+                  <span class="btnAudioPlaybackMode icon-button col-auto ms-auto border rounded px-2 me-2 small" title="Change playback mode">ALL</span>
+                  <i class="btnAudioSelected icon-button col-auto fa-regular fa-lg fa-heart" title="Mark as selected"></i>
                   <a class="btnAudioViewOnYouTube icon-button col-auto fa-brands fa-lg fa-youtube" href="#" title="View on YouTube" target="_blank"></a>
                   <i class="btnAudioMute icon-button col-auto fa-solid fa-lg fa-volume-high" title="Mute/Unmute"></i>
                   <div class="col-auto ps-0">

@@ -30,11 +30,16 @@
     </script>
     <script type="module">
         import * as bootstrap from "bootstrap";
-        import { Bank, Z64Rom, EnvelopePoint } from "./js/bankutils.js";
+        import { Z64Rom } from "./js/bank/z64rom.js";
+        import { Z64Bank } from "./js/bank/z64bank.js";
+        import { EnvelopePoint } from "./js/bank/romtypes.js";
         const audioContext = new AudioContext();
         const voices = new Map();
 
-        const libraryModal = bootstrap.Modal.getOrCreateInstance('#modalBankSelection'); 
+        // const banksModal = bootstrap.Modal.getOrCreateInstance('#modalBankSelection');
+        const libraryModal = bootstrap.Modal.getOrCreateInstance('#modalBankLibrary'); 
+
+        var currentDirectory;
 
         // Vanilla sources
         var oot = null;
@@ -49,9 +54,6 @@
         async function saveRom(event){
             $("#loadingOverlay").removeClass("d-none");
             var file = event.target.files[0];
-            if (navigator.storage && navigator.storage.persist) {
-                await navigator.storage.persist();
-            }
             const root = await navigator.storage.getDirectory();
             const fileHandle = await root.getFileHandle('oot.z64', { create: true });
             const writable = await fileHandle.createWritable();
@@ -73,8 +75,15 @@
 
         async function init(){
             $("#loadingOverlay").removeClass("d-none");
+            
+            // Initiate the filesystem
+            if (navigator.storage && navigator.storage.persist) {
+                await navigator.storage.persist();
+            }
+            currentDirectory = await navigator.storage.getDirectory();
 
             await loadRom();
+            await loadFileSystemView();
 
             // Load the banks and samples
             if(oot != null) ootRom = new Z64Rom(oot);
@@ -87,15 +96,10 @@
             await loadBank();
             await loadLibrary();
 
-            /*for(var sample of rom.sampleBanks[0].samples.sort(function(a, b) { return Number(a.offset) - Number(b.offset); })){
-                console.log(`${sample.offset}: "",`);
-            }*/
-
             $("#loadingOverlay").addClass("d-none");
         }
 
         function loadLibrary(){
-
             $("#collapseOoTBanks").empty();
             ootRom.banks.forEach((b, i) => {
                 $(`#collapseOoTBanks`).append(buildSelector(`btnOoTBank${i}`, i, "sliders", b.name));
@@ -105,6 +109,50 @@
                     libraryModal.hide();*/
                 });
             });
+        }
+
+        async function loadFileSystemView(path){
+            $("#panelFiles").empty();
+            const root = await navigator.storage.getDirectory();
+            for await (const handle of root.values()){
+                $("#panelFiles").append(`
+                    <div class="row border-bottom p-3 g-0">
+                        <span class="col-auto px-2 opacity-25 border-start"><i class="fa-solid fa-file fa-lg"></i></span>
+                        <span class="col ms-3">${handle.name}</span>
+
+                        <i class="btnFileEdit icon-button col-auto fa-solid fa-edit px-3 ms-auto" title="Edit"></i>
+                        <i class="btnFileDownload icon-button col-auto fa-solid fa-download ps-3 pe-4" title="Download"></i>
+                        <i class="btnFileDelete icon-button col-auto fa-solid fa-trash-alt ps-4 pe-3 text-danger border-start" title="Delete"></i>
+                    </div>
+                `)
+            }
+        }
+
+        async function newEmptyBank(){
+            console.log("newemptybank");
+            // Check for duplicates
+            var counter = 0;
+            var fileName = "";
+            while(true){
+                try{
+                    fileName = `New empty bank${(counter == 0 ? "" : ` (${counter})`)}.z64bank`;
+                    console.log(fileName);
+                    await currentDirectory.getFileHandle(fileName, { create: false });
+                    counter++;
+
+                } catch(err){
+                    if (err.name === 'NotFoundError') break;
+                }
+            }
+
+            console.log(fileName);
+            const fileHandle = await currentDirectory.getFileHandle(fileName, { create: true });
+            const writable = await fileHandle.createWritable();
+            
+            var newBank = new Z64Bank(rom);
+            await writable.write(JSON.stringify(newBank));
+            await writable.close();
+            await loadFileSystemView();
         }
 
         // ==========================
@@ -141,9 +189,8 @@
             // Load the decoded samples, for easy finding afterwards
             // No manual editing of books or loops >:I
             $("#collapseSamples").empty();
-            bank.samples.forEach((sample, i) => {
-                var decodedSample = rom.findDecodedSample(bank.sampleBankId1, sample.sampleAddr);
-                $(`#collapseSamples`).append(buildSelector(`btnSample${i}`, i, "wave-square", decodedSample.name));
+            bank.z64samples.forEach((sample, i) => {
+                $(`#collapseSamples`).append(buildSelector(`btnSample${i}`, i, "wave-square", sample.name));
                 // TODO: ... Do this when import custom samples is done
             });
 
@@ -191,14 +238,14 @@
             $("#panelSoundEffects").empty();
             if(bank.sfx.length == 0) $("#panelSoundEffects").append("<div class='px-3'>No sound effects</div>");
             else bank.sfx.forEach((sfx, i) => {
-                var sample = bank.samples.find(s => s._offset == sfx.sample);
+                var sample = bank.z64samples.find(s => s.offset == sfx.sample);
                 $("#panelSoundEffects").append(
                     `<div class="row align-items-center g-4 px-3">
                         <b class="mb-0 col-auto" style="width: 90px">Slot ${i}</b>
                         <div class="col">
                             <div class="row align-items-center">
                                 <label class="col-auto opacity-50">Sample:</label>
-                                <input type="text" class="form-control col" value="${rom.findDecodedSample(bank.sampleBankId1, sample?.sampleAddr)?.name || "None"}" disabled />
+                                <input type="text" class="form-control col" value="${sample.name || "None"}" disabled />
                                 <input type="text" id="txtSfxSampleAddress${i}" class="d-none" value="${sample?.sampleAddr}" />
                             </div>
                         </div>
@@ -216,9 +263,7 @@
                 if(sample) $(`#btnSfxPlay${i}`).on("click", function(){
                     var tuning = Number($(`#txtSfxTuning${i}`).val());
                     var rate = tuning;
-
-                    var decodedSample = rom.findDecodedSample(bank.sampleBankId1, sample?.sampleAddr);
-                    var pcm = decodedSample.decodeVadpcm();
+                    var pcm = sample.decodeVadpcm();
                     
                     const buffer = audioContext.createBuffer(1, pcm.length, 32000);   // always 32 kHz, like the game
                     const ch = buffer.getChannelData(0);
@@ -236,9 +281,8 @@
             // Load all sample selectos
             const ddlSamples = "#ddlLowPitchSample, #ddlNormalPitchSample, #ddlHighPitchSample, #ddlDrumSample";
             $(ddlSamples).empty().append(`<option value="">None</option>`);
-            bank.samples.forEach((s, i) => {
-                const decodedSample = rom.findDecodedSample(bank.sampleBankId1, s.sampleAddr)
-                $(ddlSamples).append(`<option value="${s._offset}">[${i}] ${decodedSample.name}</option>`);
+            bank.z64samples.forEach((s, i) => {
+                $(ddlSamples).append(`<option value="${s.offset}">[${i}] ${s.name}</option>`);
             });
 
             // Load all envelope selectors
@@ -289,7 +333,7 @@
                 var tuning = Number($(`#txt${capitalizeFirstLetter(zone)}PitchSampleTuning`).val());
                 return {
                     playbackRate: tuning * 2 ** ((midi - 60) / 12),
-                    decodedSample: rom.findInstrumentSample(bank, instrument, zone),
+                    sample: rom.findInstrumentSample(bank, instrument, zone),
                     releaseRate: Number($("#txtInstrumentReleaseRate").val()),
                     envelope: bank.envelopes.find(e => e._offset == instrument.envelope)
                 };
@@ -309,8 +353,7 @@
             }, (key, midi, isPress) => {
                 const drum = bank.drums[midi - 21];
                 if(!drum) return null;
-                const sample = bank.samples.find(s => s._offset == drum.sample.sample);
-                const decodedSample = rom.findDecodedSample(bank.sampleBankId1, sample.sampleAddr);
+                const sample = bank.z64samples.find(s => s.offset == drum.sample.sample);
                 
                 if(isPress){
                     $("#ddlDrumSample").val(drum.sample.sample);
@@ -327,7 +370,7 @@
 
                 return {
                     playbackRate: drum.sample.tuning,
-                    decodedSample: decodedSample,
+                    sample: sample,
                     releaseRate: drum.releaseRate,
                     pan: drum.pan,
                     envelope: bank.envelopes.find(e => e._offset == drum.envelope),
@@ -363,7 +406,7 @@
                 var data = noteData($(this), midi, true);
                 if(!data) return;
 
-                const pcm = data.decodedSample.decodeVadpcm();
+                const pcm = data.sample.decodeVadpcm();
                 const buffer = audioContext.createBuffer(1, pcm.length, 32000);   // always 32 kHz, like the game
                 const ch = buffer.getChannelData(0);
                 for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
@@ -373,7 +416,7 @@
                 src.playbackRate.value = Math.min(data.playbackRate, 3.99996); // 4 or more gets clamped, that's an engine limit
 
                 // Do loops
-                const loop = data.decodedSample.loop;
+                const loop = data.sample.loop;
                 if (loop.count !== 0) {
                     src.loop = true;
                     src.loopStart = loop.start / 32000;
@@ -561,259 +604,299 @@
             $("#filerom").on("change", saveRom);
             $(".btnBackToMain").on("click", loadBank);
 
-            var modal = bootstrap.Modal.getOrCreateInstance('#modalBankSelection');
-            modal.show();
+
+            $("#viewBankEditor").addClass("d-none");
+            //$("#viewFileSystem").addClass("d-none");
+            //var modal = bootstrap.Modal.getOrCreateInstance('#modalBankSelection');
+            //modal.show();
             
+            $("#btnBankDownload").on("click", function(){
+                const json = JSON.stringify(bank, null, 2).replace(/\[\s*([\d.,\s+-eE]+?)\s*\]/g, (match, innerContent) => {
+                    const singleLine = innerContent.split(',').map(num => num.trim()).join(', ');
+                    return `[${singleLine}]`;
+                });
+                saveAs(new Blob([json], { type: 'application/json' }), `${bank.name}.z64bank`);
+            });
+
+
+            // FILE SYSTEM
+            $("#btnNewBank").on("click", newEmptyBank);
         });
     </script>
 
     <div class="">
-      <div class="row g-0">
-        <div class="col-3 overflow-y-auto overflow-x-hidden" id="viewTree">
-            <!--<div class="form-group">
-                <label>Ocarina of Time 1.0 ROM:</label>
-                <input type="file" id="filerom">
-            </div>-->
 
-            <h5>Bank Name</h5>
+        <!----------------------------- BANK EDITOR --------------------------------->
 
-            <div id="btnHeader" class="btn-folder row align-items-center border-top">
-                <i class="col-auto fa-solid fa-fw fa-file mx-2"></i>
-                <b class="col text-left">Header</b>
-            </div>
+        <div id="viewBankEditor" class="row g-0">
+            <div class="col-3 overflow-y-auto overflow-x-hidden" id="viewTree">
+                <!--<div class="form-group">
+                    <label>Ocarina of Time 1.0 ROM:</label>
+                    <input type="file" id="filerom">
+                </div>-->
 
-            <div id="btnDrums" class="btn-folder row align-items-center">
-                <i class="col-auto fa-solid fa-fw fa-drum mx-2"></i>
-                <b class="col text-left">Drums</b>
-            </div>
-            
-            <div id="btnInstruments" class="btn-folder row align-items-center">
-                <i class="col-auto fa-solid fa-fw fa-guitar mx-2"></i>
-                <b class="col text-left">Instruments</b>
-                <i class="col-auto fa-solid fa-caret-down me-2 mt-1"></i>
-            </div>
-            <div id="collapseInstruments" class="collapse show"></div>
+                <h5>Bank Name</h5>
 
-            <div id="btnSamples" class="btn-folder row align-items-center">
-                <i class="col-auto fa-solid fa-fw fa-wave-square mx-2"></i>
-                <b class="col text-left">Samples</b>
-                <i class="col-auto fa-solid fa-caret-down me-2 mt-1"></i>
-            </div>
-            <div id="collapseSamples" class="collapse show"></div>
+                <div id="btnHeader" class="btn-folder row align-items-center border-top">
+                    <i class="col-auto fa-solid fa-fw fa-file mx-2"></i>
+                    <b class="col text-left">Header</b>
+                </div>
 
-            <div id="btnEnvelopes" class="btn-folder row align-items-center">
-                <i class="col-auto fa-solid fa-fw fa-envelope mx-2"></i>
-                <b class="col text-left">Envelopes</b>
-                <i class="col-auto fa-solid fa-caret-down me-2 mt-1"></i>
-            </div>
-            <div id="collapseEnvelopes" class="collapse show"></div>
-        </div>
-
-        <div class="col-9 overflow-y-auto overflow-x-hidden bg-body-tertiary" id="viewObject">
-
-
-            <!------------------------------- HEADER VIEW ----------------------------------->
-
-            <div id="panelBankView" class="p-3">
-                <div class="row align-items-center g-2">
-                    <h5 class="col-auto mb-0 opacity-25">Bank header:</h5>
-                    <h5 id="titleBankName" class="col mb-0">Bank name</h5>
+                <div id="btnDrums" class="btn-folder row align-items-center">
+                    <i class="col-auto fa-solid fa-fw fa-drum mx-2"></i>
+                    <b class="col text-left">Drums</b>
                 </div>
                 
-                <hr>
+                <div id="btnInstruments" class="btn-folder row align-items-center">
+                    <i class="col-auto fa-solid fa-fw fa-guitar mx-2"></i>
+                    <b class="col text-left">Instruments</b>
+                    <i class="col-auto fa-solid fa-caret-down me-2 mt-1"></i>
+                </div>
+                <div id="collapseInstruments" class="collapse show"></div>
 
-                <h5>Instrument slots:</h5>
-                <div class="card bg-body-secondary py-2">
-                    <div id="panelInstrumentSelector"></div>
+                <div id="btnSamples" class="btn-folder row align-items-center">
+                    <i class="col-auto fa-solid fa-fw fa-wave-square mx-2"></i>
+                    <b class="col text-left">Samples</b>
+                    <i class="col-auto fa-solid fa-caret-down me-2 mt-1"></i>
+                </div>
+                <div id="collapseSamples" class="collapse show"></div>
+
+                <div id="btnEnvelopes" class="btn-folder row align-items-center">
+                    <i class="col-auto fa-solid fa-fw fa-envelope mx-2"></i>
+                    <b class="col text-left">Envelopes</b>
+                    <i class="col-auto fa-solid fa-caret-down me-2 mt-1"></i>
+                </div>
+                <div id="collapseEnvelopes" class="collapse show"></div>
+            </div>
+
+            <div class="col-9 overflow-y-auto overflow-x-hidden bg-body-tertiary" id="viewObject">
+
+
+                <!------------------------------- HEADER VIEW ----------------------------------->
+
+                <div id="panelBankView" class="p-3">
+                    <div class="row align-items-center g-2">
+                        <h5 class="col-auto mb-0 opacity-25">Bank header:</h5>
+                        <h5 id="titleBankName" class="col mb-0">Bank name</h5>
+                        <i class="icon-button col-auto fa-solid fa-download" id="btnBankDownload"></i>
+                    </div>
                     
-                    <div class="row align-items-center g-3 px-3">
-                        <b class="mb-0 col-auto" style="width: 70px">Drums</b>
-                        <i id="btnEditDrums" class="icon-button col-auto fa-solid fa-edit" title="Edit drums"></i>
+                    <hr>
+
+                    <h5>Instrument slots:</h5>
+                    <div class="card bg-body-secondary py-2">
+                        <div id="panelInstrumentSelector"></div>
+                        
+                        <div class="row align-items-center g-3 px-3">
+                            <b class="mb-0 col-auto" style="width: 70px">Drums</b>
+                            <i id="btnEditDrums" class="icon-button col-auto fa-solid fa-edit" title="Edit drums"></i>
+                        </div>
+                        <hr class="my-2">
+                        <button id="btnAddNewInstrumentSlot" class="btn"><i class="fa-solid fa-plus me-2"></i>Add new instrument slot</button>
                     </div>
-                    <hr class="my-2">
-                    <button id="btnAddNewInstrumentSlot" class="btn"><i class="fa-solid fa-plus me-2"></i>Add new instrument slot</button>
+
+                    <hr>
+
+                    <h5>Sound effects:</h5>
+                    <div class="card bg-body-secondary py-2">
+                        <div id="panelSoundEffects"></div>
+                    </div>
                 </div>
 
-                <hr>
 
-                <h5>Sound effects:</h5>
-                <div class="card bg-body-secondary py-2">
-                    <div id="panelSoundEffects"></div>
-                </div>
-            </div>
+                <!----------------------------------- INSTRUMENT VIEW ------------------------------------->
 
+                <div id="panelInstrumentView" class="p-3 d-none">
+                    <div class="row align-items-center g-2">
+                        <i class="btnBackToMain col-auto icon-button fa-lg fa-solid fa-arrow-left"></i>
+                        <h5 class="col-auto mb-0 opacity-25">Instrument:</h5>
+                        <h5 id="titleInstrumentName" class="col mb-0">Instrument name</h5>
+                    </div>
+                    <hr>
+                    <div class="row g-3 mb-3">
+                        <div class="col-4">
+                            <div class="border border-warning-subtle bg-warning-subtle rounded p-3">
+                                <h5 class="text-center">Low pitch sample</h5>
+                                <div class="form-group mb-3">
+                                    <label>Sample:</label>
+                                    <select id="ddlLowPitchSample" class="form-control"></select>
+                                </div>
+                                <div class="form-group mb-3">
+                                    <label>Tuning:</label>
+                                    <input id="txtLowPitchSampleTuning" class="form-control" />
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="border border-primary-subtle bg-primary-subtle rounded p-3">
+                                <h5 class="text-center">Normal pitch sample</h5>
+                                <div class="form-group mb-3">
+                                    <label>Sample:</label>
+                                    <select id="ddlNormalPitchSample" class="form-control"></select>
+                                </div>
+                                <div class="form-group mb-3">
+                                    <label>Tuning:</label>
+                                    <input id="txtNormalPitchSampleTuning" class="form-control" />
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="border border-danger-subtle bg-danger-subtle rounded p-3">
+                                <h5 class="text-center">High pitch sample</h5>
+                                <div class="form-group mb-3">
+                                    <label>Sample:</label>
+                                    <select id="ddlHighPitchSample" class="form-control"></select>
+                                </div>
+                                <div class="form-group mb-3">
+                                    <label>Tuning:</label>
+                                    <input id="txtHighPitchSampleTuning" class="form-control" />
+                                </div>
+                            </div>
+                        </div>
 
-            <!----------------------------------- INSTRUMENT VIEW ------------------------------------->
-
-            <div id="panelInstrumentView" class="p-3 d-none">
-                <div class="row align-items-center g-2">
-                    <i class="btnBackToMain col-auto icon-button fa-lg fa-solid fa-arrow-left"></i>
-                    <h5 class="col-auto mb-0 opacity-25">Instrument:</h5>
-                    <h5 id="titleInstrumentName" class="col mb-0">Instrument name</h5>
-                </div>
-                <hr>
-                <div class="row g-3 mb-3">
-                    <div class="col-4">
-                        <div class="border border-warning-subtle bg-warning-subtle rounded p-3">
-                            <h5 class="text-center">Low pitch sample</h5>
+                        <div class="col-6">
                             <div class="form-group mb-3">
+                                <label>Low split:</label>
+                                <input type="number" id="txtLowSplit" class="form-control">
+                            </div>
+                        </div>
+
+                        <div class="col-6">
+                            <div class="form-group mb-3">
+                                <label>High split:</label>
+                                <input type="number" id="txtHighSplit" class="form-control">
+                            </div>
+                        </div>
+
+                        <div class="col-12 mb-3">
+                            <div id="pianoInstrument" class="piano"></div>
+                        </div>
+
+                        <div class="col-6">
+                            <div class="form-group">
+                                <label>Envelope:</label>
+                                <select id="ddlInstrumentEnvelope" class="form-control"></select>
+                            </div>
+                        </div>
+
+                        <div class="col-6">
+                            <div class="form-group">
+                                <label>Release rate:</label>
+                                <input id="txtInstrumentReleaseRate" class="form-control" />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+
+                <!----------------------------------- DRUMS VIEW ----------------------------------->
+
+                <div id="panelDrumView" class="p-3 d-none">
+                    <div class="row align-items-center g-2">
+                        <i class="btnBackToMain col-auto icon-button fa-lg fa-solid fa-arrow-left"></i>
+                        <h5 class="col-auto mb-0 opacity-25">Drums:</h5>
+                        <h5 id="titleDrumName" class="col mb-0">Drum name</h5>
+                    </div>
+                    <hr>
+
+                    <div class="card border-success-subtle bg-success-subtle p-3 mb-3">
+                        <h5 id="titleDrumNote" class="text-center">Drum note 0</h5>
+                        <div class="row g-2">
+                            <div class="col-4 mb-3">
                                 <label>Sample:</label>
-                                <select id="ddlLowPitchSample" class="form-control"></select>
+                                <select id="ddlDrumSample" class="form-control"></select>
                             </div>
-                            <div class="form-group mb-3">
+
+                            <div class="col-4 mb-3">
                                 <label>Tuning:</label>
-                                <input id="txtLowPitchSampleTuning" class="form-control" />
+                                <input id="txtDrumTuning" class="form-control" />
                             </div>
-                        </div>
-                    </div>
-                    <div class="col-4">
-                        <div class="border border-primary-subtle bg-primary-subtle rounded p-3">
-                            <h5 class="text-center">Normal pitch sample</h5>
-                            <div class="form-group mb-3">
-                                <label>Sample:</label>
-                                <select id="ddlNormalPitchSample" class="form-control"></select>
+
+                            <div class="col-4 mb-3">
+                                <label>Pan:</label>
+                                <input id="txtDrumPan" class="form-control" />
                             </div>
-                            <div class="form-group mb-3">
-                                <label>Tuning:</label>
-                                <input id="txtNormalPitchSampleTuning" class="form-control" />
+
+                            <div class="col-4 mb-3">
+                                <label>Release rate:</label>
+                                <input id="txtDrumReleaseRate" class="form-control" />
                             </div>
-                        </div>
-                    </div>
-                    <div class="col-4">
-                        <div class="border border-danger-subtle bg-danger-subtle rounded p-3">
-                            <h5 class="text-center">High pitch sample</h5>
-                            <div class="form-group mb-3">
-                                <label>Sample:</label>
-                                <select id="ddlHighPitchSample" class="form-control"></select>
-                            </div>
-                            <div class="form-group mb-3">
-                                <label>Tuning:</label>
-                                <input id="txtHighPitchSampleTuning" class="form-control" />
+
+                            <div class="col-4 mb-3">
+                                <label>Envelope:</label>
+                                <select id="ddlDrumEnvelope" class="form-control"></select>
                             </div>
                         </div>
                     </div>
 
-                    <div class="col-6">
-                        <div class="form-group mb-3">
-                            <label>Low split:</label>
-                            <input type="number" id="txtLowSplit" class="form-control">
+                    <div class="mb-3">
+                        <div id="pianoDrums" class="piano"></div>
+                    </div>
+                </div>
+
+
+                <!-------------------------------- ENVELOPE VIEW ---------------------------------->
+                
+                <div id="panelEnvelopeView" class="p-3 pt-0">
+                    <hr id="hrEnvelopeViewTop" class="mt-0 mb-3">
+                    <div class="row align-items-center g-2 mb-3">
+                        <i id="btnEnvelopeBackToMain" class="btnBackToMain col-auto icon-button fa-lg fa-solid fa-arrow-left"></i>
+                        <h5 class="col-auto mb-0 opacity-25">Envelope:</h5>
+                        <h5 id="titleEnvelopeName" class="col mb-0">Envelope name</h5>
+                    </div>
+                    <hr id="hrEnvelopeViewBottom">
+                    <div class="row">
+                        <div class="col">
+                            <div class="card bg-body-secondary py-2">
+                                <div id="panelEnvelopeTable"></div>
+                                
+                                <div class="row align-items-center g-3 px-3">
+                                    <b class="mb-0 col-auto" style="width: 100px">Terminator</b>
+                                    <label class="col-auto">Type:</label>
+                                    <select id="ddlEnvelopeTerminator" class="form-control col">
+                                        <option value="0">DISABLE | Level becomes 0 immediatly</option>
+                                        <option value="-1">HANG | Hold current level until note-off</option>
+                                        <option value="-2">GOTO | Jumps to point and keeps going</option>
+                                        <option value="-3">RESTART | Starts envelope from starting point, without reseting level</option>
+                                    </select>
+                                </div>
+                                <hr class="my-2">
+                                <button id="btnAddNewEnvelopePoint" class="btn"><i class="fa-solid fa-plus me-2"></i>Add envelope point</button>
+                            </div>
                         </div>
-                    </div>
-
-                    <div class="col-6">
-                        <div class="form-group mb-3">
-                            <label>High split:</label>
-                            <input type="number" id="txtHighSplit" class="form-control">
-                        </div>
-                    </div>
-
-                    <div class="col-12 mb-3">
-                        <div id="pianoInstrument" class="piano"></div>
-                    </div>
-
-                    <div class="col-6">
-                        <div class="form-group">
-                            <label>Envelope:</label>
-                            <select id="ddlInstrumentEnvelope" class="form-control"></select>
-                        </div>
-                    </div>
-
-                    <div class="col-6">
-                        <div class="form-group">
-                            <label>Release rate:</label>
-                            <input id="txtInstrumentReleaseRate" class="form-control" />
+                        <div class="col">
+                            <canvas id="envelopeChart"></canvas>
                         </div>
                     </div>
                 </div>
+                <div style="height: 100px"></div>
             </div>
+        </div>
 
 
-            <!----------------------------------- DRUMS VIEW ----------------------------------->
 
-            <div id="panelDrumView" class="p-3 d-none">
-                <div class="row align-items-center g-2">
-                    <i class="btnBackToMain col-auto icon-button fa-lg fa-solid fa-arrow-left"></i>
-                    <h5 class="col-auto mb-0 opacity-25">Drums:</h5>
-                    <h5 id="titleDrumName" class="col mb-0">Drum name</h5>
-                </div>
-                <hr>
+        
+        <!------------------------------- FILE SYSTEM ----------------------------------->
+    
+        <div id="viewFileSystem" class="row g-0">
+            <h5 class="col-auto">File system</h5>
+            <button type="button" class="btn btn-outline-primary col-auto" id="btnNewBank">
+                <i class="fa-regular fa-add me-2"></i>New bank
+            </button>
+            <button type="button" class="btn btn-outline-secondary col-auto" id="btnLoadROM" >
+                <i class="fa-regular fa-add me-2"></i>Load ROM
+            </button>
 
-                <div class="card border-success-subtle bg-success-subtle p-3 mb-3">
-                    <h5 id="titleDrumNote" class="text-center">Drum note 0</h5>
-                    <div class="row g-2">
-                        <div class="col-4 mb-3">
-                            <label>Sample:</label>
-                            <select id="ddlDrumSample" class="form-control"></select>
-                        </div>
+            <div id="panelFiles" class="row">
 
-                        <div class="col-4 mb-3">
-                            <label>Tuning:</label>
-                            <input id="txtDrumTuning" class="form-control" />
-                        </div>
-
-                        <div class="col-4 mb-3">
-                            <label>Pan:</label>
-                            <input id="txtDrumPan" class="form-control" />
-                        </div>
-
-                        <div class="col-4 mb-3">
-                            <label>Release rate:</label>
-                            <input id="txtDrumReleaseRate" class="form-control" />
-                        </div>
-
-                        <div class="col-4 mb-3">
-                            <label>Envelope:</label>
-                            <select id="ddlDrumEnvelope" class="form-control"></select>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="mb-3">
-                    <div id="pianoDrums" class="piano"></div>
-                </div>
             </div>
-
-
-            <!-------------------------------- ENVELOPE VIEW ---------------------------------->
-            <div id="panelEnvelopeView" class="p-3 pt-0">
-                <hr id="hrEnvelopeViewTop" class="mt-0 mb-3">
-                <div class="row align-items-center g-2 mb-3">
-                    <i id="btnEnvelopeBackToMain" class="btnBackToMain col-auto icon-button fa-lg fa-solid fa-arrow-left"></i>
-                    <h5 class="col-auto mb-0 opacity-25">Envelope:</h5>
-                    <h5 id="titleEnvelopeName" class="col mb-0">Envelope name</h5>
-                </div>
-                <hr id="hrEnvelopeViewBottom">
-                <div class="row">
-                    <div class="col">
-                        <div class="card bg-body-secondary py-2">
-                            <div id="panelEnvelopeTable"></div>
-                            
-                            <div class="row align-items-center g-3 px-3">
-                                <b class="mb-0 col-auto" style="width: 100px">Terminator</b>
-                                <label class="col-auto">Type:</label>
-                                <select id="ddlEnvelopeTerminator" class="form-control col">
-                                    <option value="0">DISABLE | Level becomes 0 immediatly</option>
-                                    <option value="-1">HANG | Hold current level until note-off</option>
-                                    <option value="-2">GOTO | Jumps to point and keeps going</option>
-                                    <option value="-3">RESTART | Starts envelope from starting point, without reseting level</option>
-                                </select>
-                            </div>
-                            <hr class="my-2">
-                            <button id="btnAddNewEnvelopePoint" class="btn"><i class="fa-solid fa-plus me-2"></i>Add envelope point</button>
-                        </div>
-                    </div>
-                    <div class="col">
-                        <canvas id="envelopeChart"></canvas>
-                    </div>
-                </div>
-            </div>
-            <div style="height: 100px"></div>
         </div>
     </div>
 
 
-    <!-- LIBRARY -->
-    <div class="modal fade" id="modalBankSelection" tabindex="-1">
+    <!-------------------------------- MODALS ----------------------------------->
+
+    <div class="modal fade" id="modalBankLibrary" tabindex="-1">
       <div class="modal-dialog modal-fullscreen">
         <div class="modal-content">
           <div class="modal-header">

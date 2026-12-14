@@ -10,8 +10,8 @@ export const DEFAULT_SETTINGS = {
 
     // Layout
     isListView: true,
-    viewComposers: false,
-    viewConverters: false,
+    viewComposers: true,
+    viewConverters: true,
     viewCategories: false,
     viewFormat: true,
     viewSourceRepository: true,

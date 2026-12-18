@@ -56,6 +56,10 @@ export class RomType {
     size(){
         return alignTo16(this.properties.reduce((total, current) => total + current[1].size(), 0));
     }
+
+    static fromJSON(data){
+        return Object.assign(Object.create(this.prototype), data);
+    }
 }
 
 // =====================================

@@ -1,3 +1,5 @@
+import { Book, Loop } from "./romtypes.js";
+
 export class Z64Sample {
     constructor(sampleBankId, offset, address, size, codec, book, loop, waveform){
         this.sampleBankId = sampleBankId;
@@ -114,5 +116,22 @@ export class Z64Sample {
 
     get name (){
         return this.displayName || `Sample ${this.sampleBankId}-${this.address}`;
+    }
+
+    static fromJSON(data){
+        const obj = Object.create(this.prototype);
+        for(const [key, value] of Object.entries(data)){
+            if(key == "book") obj.book = Book.fromJSON(value);
+            else if(key == "loop") obj.loop = Loop.fromJSON(value);
+            //else if(key == "decodedBuffer") obj.decodedBuffer = new Int32Array(value);
+            else obj[key] = value;
+        }
+        return obj;
+    }
+
+    toJSON(){
+        const json = { ...this };
+        delete json.decodedBuffer; // The buffer must be recalculated every reload
+        return json;
     }
 }

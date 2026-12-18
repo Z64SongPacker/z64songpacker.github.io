@@ -40,6 +40,7 @@
         const libraryModal = bootstrap.Modal.getOrCreateInstance('#modalBankLibrary'); 
 
         var currentDirectory;
+        var bankFileHandle = null;
 
         // Vanilla sources
         var oot = null;
@@ -50,6 +51,21 @@
         // Current
         var rom = null;
         var bank = null;
+
+
+        function toast(message, backgroundClass="bg-primary-subtle", textClass="text-primary-emphasis"){
+            var t = bootstrap.Toast.getOrCreateInstance($("#toast")[0], { delay: 5000 });
+            $("#toast").removeClass(function (index, className) {
+                return (className.match (/((^|\s)text-\S+)|((^|\s)bg-\S+)/g) || []).join(' ');
+            }).addClass(backgroundClass + " " + textClass);
+            $("#toastBody").text(message);
+            t.show();
+        }
+        function errorToast(message){
+            toast(message, "bg-danger-subtle", "text-danger-emphasis");
+        }
+
+        // ======================
 
         async function saveRom(event){
             $("#loadingOverlay").removeClass("d-none");
@@ -92,39 +108,102 @@
             rom = ootRom;
 
             // Load main orchestra
-            bank = rom.banks[3];
-            await loadBank();
+            //bank = rom.banks[3];
+            //await loadBank();
             await loadLibrary();
 
             $("#loadingOverlay").addClass("d-none");
         }
 
-        function loadLibrary(){
+        async function loadLibrary(){
             $("#collapseOoTBanks").empty();
             ootRom.banks.forEach((b, i) => {
                 $(`#collapseOoTBanks`).append(buildSelector(`btnOoTBank${i}`, i, "sliders", b.name));
                 $(`#btnOoTBank${i}`).on("click", async () => {
+
+                    loadLibraryObjectSelector("oot", i, $("#ddlBankObjectSelector").val());
                     /*bank = ootRom.banks[i];
                     await loadBank();
                     libraryModal.hide();*/
                 });
             });
+
+            //$("#panelLibraryObjectSelector").;
+        }
+
+        async function loadLibraryObjectSelector(game, bankId, type){
+            let selectedBank = null;
+            $("#panelLibraryObjectSelector").empty();
+
+            // First get the selected bank
+            if(game == "oot"){
+                selectedBank = ootRom.banks[bankId];    
+
+            } else if(game == "mm"){
+
+
+            } else{
+                // Customs
+
+            }
+
+            if(!selectedBank) {
+                errorToast("The bank could not be found!");
+                
+            } else{
+                // Then, add the elements of the type
+                if(type == "instrument"){
+                    selectedBank.instruments.forEach((inst, i) => {
+                        $("#panelLibraryObjectSelector").append(buildSelector(`btnLibraryInstrument${i}`, i, "guitar", inst.name));
+                        $(`#btnLibraryInstrument${i}`).on("click", async function(){
+                            if(inst.lowPitchSample.sample) bank.z64samples.push(selectedBank.z64samples.find(s => s.offset == inst.lowPitchSample.sample));
+                            if(inst.normalPitchSample.sample) bank.z64samples.push(selectedBank.z64samples.find(s => s.offset == inst.normalPitchSample.sample));
+                            if(inst.highPitchSample.sample) bank.z64samples.push(selectedBank.z64samples.find(s => s.offset == inst.highPitchSample.sample));
+                            bank.envelopes.push(selectedBank.envelopes.find(e => e._offset == inst.envelope));
+                            bank.instruments.push(inst);
+                            await loadBank();
+                        });
+                    });
+                    
+                }
+            }
+        }
+
+        async function openLibrary(){
+            libraryModal.show();
+            loadLibraryObjectSelector("oot", 3, "instrument");
         }
 
         async function loadFileSystemView(path){
+            $("#viewBankEditor").addClass("d-none");
+            $("#viewFileSystem").removeClass("d-none");
             $("#panelFiles").empty();
+            bankFileHandle = null;
+
             const root = await navigator.storage.getDirectory();
+            let i = 0;
             for await (const handle of root.values()){
                 $("#panelFiles").append(`
                     <div class="row border-bottom p-3 g-0">
                         <span class="col-auto px-2 opacity-25 border-start"><i class="fa-solid fa-file fa-lg"></i></span>
                         <span class="col ms-3">${handle.name}</span>
 
-                        <i class="btnFileEdit icon-button col-auto fa-solid fa-edit px-3 ms-auto" title="Edit"></i>
-                        <i class="btnFileDownload icon-button col-auto fa-solid fa-download ps-3 pe-4" title="Download"></i>
-                        <i class="btnFileDelete icon-button col-auto fa-solid fa-trash-alt ps-4 pe-3 text-danger border-start" title="Delete"></i>
+                        <i id="btnFileEdit${i}" class="icon-button col-auto fa-solid fa-edit px-3 ms-auto" title="Edit"></i>
+                        <i id="btnFileDownload${i}" class="icon-button col-auto fa-solid fa-download ps-3 pe-4" title="Download"></i>
+                        <i id="btnFileDelete${i}" class="icon-button col-auto fa-solid fa-trash-alt ps-4 pe-3 text-danger border-start" title="Delete"></i>
                     </div>
-                `)
+                `);
+                $(`#btnFileEdit${i}`).on("click", async () => {
+                    const file = await handle.getFile();
+                    const text = await file.text();
+                    
+                    bankFileHandle = handle;
+                    bank = Z64Bank.fromJSON(JSON.parse(text));
+                    bank.displayName = handle.name.replace(".z64bank", "");
+                    await loadBank();
+                });
+                $(`#btnFileDownload${i}`).on("click", downloadBank);
+                i++;
             }
         }
 
@@ -155,6 +234,27 @@
             await loadFileSystemView();
         }
 
+        async function downloadBank(){
+            const json = JSON.stringify(bank, null, 2)/*.replace(/\[\s*([\d.,\s+-eE]+?)\s*\]/g, (match, innerContent) => {
+                const singleLine = innerContent.split(',').map(num => num.trim()).join(', ');
+                return `[${singleLine}]`;
+            })*/;
+            saveAs(new Blob([json], { type: 'application/json' }), `${bank.name}.z64bank`);
+        }
+
+        async function saveBank(){
+            if(bank == null || bankFileHandle == null){
+                errorToast("No bank found to save!");
+                // TODO: Maybe prompt the user to name the thing...? Although, this should not happen!
+                return;
+            }
+
+            const writable = await bankFileHandle.createWritable();
+            await writable.write(JSON.stringify(bank));
+            await writable.close();
+            toast(`Changes saved to file ${bankFileHandle.name}!`);
+        }
+
         // ==========================
 
         function hideAllViews(){
@@ -173,11 +273,15 @@
         }
 
         async function loadBank(){
+            $("#viewBankEditor").removeClass("d-none");
+            $("#viewFileSystem").addClass("d-none");
+
             hideAllViews();
             $("#panelBankView").removeClass("d-none");
             $("#titleBankName").text(bank.name);
 
-            console.log(bank.name);
+            console.log("BANK LOADED: " + bank.name);
+            console.log(bank);
 
             // Load the instruments for the sidebar
             $("#collapseInstruments").empty();
@@ -224,9 +328,13 @@
                 }
                 $(`#ddlInstrumentSlot${i}`).val(instrument?._offset);
 
-
+                // Actions
                 $(`#btnEditInstrumentSlot${i}`).on("click", function(){
                     loadInstrumentView($(`#ddlInstrumentSlot${i}`).val());
+                });
+                $(`#btnRemoveInstrumentSlot${i}`).on("click", function(){
+                    bank.instrumentSlots.splice(i, 1);
+                    loadBank();
                 });
             });
 
@@ -407,6 +515,7 @@
                 if(!data) return;
 
                 const pcm = data.sample.decodeVadpcm();
+                console.log(pcm);
                 const buffer = audioContext.createBuffer(1, pcm.length, 32000);   // always 32 kHz, like the game
                 const ch = buffer.getChannelData(0);
                 for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
@@ -596,31 +705,33 @@
         $(function(){
             init();
 
-            // Side bar
+            // FILE SYSTEM
+            $("#btnNewBank").on("click", newEmptyBank);
+
+            // BANK EDITOR
+            $("#btnBankEditorBack").on("click", loadFileSystemView);
+            $("#btnBankSave").on("click", saveBank);
+            $("#btnBankDownload").on("click", downloadBank);
+
+            // Sidebar
             $("#btnHeader").on("click", loadBank);
             $("#btnDrums").on("click", loadDrumView);
+            $("#btnAddNewInstrument").on("click", function(){
+                openLibrary("instrument");
+            });
 
             // Store ROMs on OPFS so the user doesn't need to re-add it every time
             $("#filerom").on("change", saveRom);
             $(".btnBackToMain").on("click", loadBank);
 
 
-            $("#viewBankEditor").addClass("d-none");
-            //$("#viewFileSystem").addClass("d-none");
-            //var modal = bootstrap.Modal.getOrCreateInstance('#modalBankSelection');
-            //modal.show();
-            
-            $("#btnBankDownload").on("click", function(){
-                const json = JSON.stringify(bank, null, 2).replace(/\[\s*([\d.,\s+-eE]+?)\s*\]/g, (match, innerContent) => {
-                    const singleLine = innerContent.split(',').map(num => num.trim()).join(', ');
-                    return `[${singleLine}]`;
-                });
-                saveAs(new Blob([json], { type: 'application/json' }), `${bank.name}.z64bank`);
+            // Header
+            $("#btnAddNewInstrumentSlot").on("click", function(){
+                bank.instrumentSlots.push(null);
+                loadBank();
             });
 
-
-            // FILE SYSTEM
-            $("#btnNewBank").on("click", newEmptyBank);
+            
         });
     </script>
 
@@ -630,12 +741,14 @@
 
         <div id="viewBankEditor" class="row g-0">
             <div class="col-3 overflow-y-auto overflow-x-hidden" id="viewTree">
-                <!--<div class="form-group">
-                    <label>Ocarina of Time 1.0 ROM:</label>
-                    <input type="file" id="filerom">
-                </div>-->
 
-                <h5>Bank Name</h5>
+                <div class="row align-items-center mx-2 my-3">
+                    <i id="btnBankEditorBack" class="icon-button col-auto fa-solid fa-lg fa-arrow-left"></i>
+                    <h5 class="col opacity-50 mb-0">Bank editor</h5>
+                    <i id="btnBankSave" class="icon-button col-auto fa-solid fa-floppy-disk"></i>
+                    <i id="btnBankDownload" class="icon-button col-auto fa-solid fa-download"></i>
+                </div>
+                
 
                 <div id="btnHeader" class="btn-folder row align-items-center border-top">
                     <i class="col-auto fa-solid fa-fw fa-file mx-2"></i>
@@ -647,10 +760,11 @@
                     <b class="col text-left">Drums</b>
                 </div>
                 
-                <div id="btnInstruments" class="btn-folder row align-items-center">
+                <div id="btnInstruments" class="btn-folder row g-0 align-items-center">
+                    <i class="col-auto fa-solid fa-angle-down ms-2 opacity-50"></i>
                     <i class="col-auto fa-solid fa-fw fa-guitar mx-2"></i>
                     <b class="col text-left">Instruments</b>
-                    <i class="col-auto fa-solid fa-caret-down me-2 mt-1"></i>
+                    <i id="btnAddNewInstrument" class="col-auto fa-solid fa-plus me-2" title="Add new instrument"></i>
                 </div>
                 <div id="collapseInstruments" class="collapse show"></div>
 
@@ -678,7 +792,6 @@
                     <div class="row align-items-center g-2">
                         <h5 class="col-auto mb-0 opacity-25">Bank header:</h5>
                         <h5 id="titleBankName" class="col mb-0">Bank name</h5>
-                        <i class="icon-button col-auto fa-solid fa-download" id="btnBankDownload"></i>
                     </div>
                     
                     <hr>
@@ -897,56 +1010,50 @@
     <!-------------------------------- MODALS ----------------------------------->
 
     <div class="modal fade" id="modalBankLibrary" tabindex="-1">
-      <div class="modal-dialog modal-fullscreen">
+      <div class="modal-dialog modal-xl">
         <div class="modal-content">
           <div class="modal-header">
-            <h1 class="modal-title fs-5">Bank library</h1>
+            <h1 class="modal-title fs-5" id="titleBankLibrary">Bank library</h1>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
           <div class="modal-body">
             <div class="row" id="panelBankLibrary">
                 
-                <div class="col-3 border-end">
-                    
+                <div class="col-4 border-end">
                     <div id="btnCustomBanks" class="btn-folder row align-items-center">
+                        <i class="col-auto fa-solid fa-angle-down ms-2 opacity-50"></i>
                         <b class="col text-left">Custom banks</b>
-                        <i class="col-auto fa-solid fa-caret-down me-2 mt-1"></i>
                     </div>
                     <div id="collapseCustomBanks" class="collapse show"></div>
 
                     <div id="btnOoTBanks" class="btn-folder row align-items-center">
+                        <i class="col-auto fa-solid fa-angle-down ms-2 opacity-50"></i>
                         <b class="col text-left">Ocarina of Time</b>
-                        <i class="col-auto fa-solid fa-caret-down me-2 mt-1"></i>
                     </div>
                     <div id="collapseOoTBanks" class="collapse show"></div>
 
                     <div id="btnMMBanks" class="btn-folder row align-items-center">
+                        <i class="col-auto fa-solid fa-angle-down ms-2 opacity-50"></i>
                         <b class="col text-left">Majora's Mask</b>
-                        <i class="col-auto fa-solid fa-caret-down me-2 mt-1"></i>
                     </div>
                     <div id="collapseMMBanks" class="collapse show"></div>
                 </div>
 
-                <div class="col-9">
+                <div class="col-8">
                     <div class="row align-items-center">
                         <span class="col-auto">Object type:</span>
                         <select id="ddlBankObjectSelector" class="col form-control">
-                            <option>Instruments</option>
-                            <option>Drums</option>
-                            <option>Samples</option>
-                            <option>Envelopes</option>
+                            <option value="instrument">Instruments</option>
+                            <option value="drum">Drums</option>
+                            <option value="sample">Samples</option>
+                            <option value="envelope">Envelopes</option>
                         </select>
                     </div>
-                    
-                    <div></div>
 
-                    <!-- ADD COMBOBOX FOR PART SELECTION (like seq64 1.0: INSTRUMENT, DRUM, SAMPLE, ENVELOPE) -->
-                    <!-- ADD BUTTONS FOR OPEN, OPEN AS NEW, DELETE -->
+                    <div id="panelLibraryObjectSelector">
 
-
-
+                    </div>
                 </div>
-
             </div>
           </div>
         </div>
@@ -956,6 +1063,18 @@
 
     <!-- TODO: SAMPLE CREATOR -->
 
+
+
+    <!-- TOAST -->
+    <div class="toast-container position-fixed bottom-0 start-50 translate-middle-x p-3">
+      <div id="toast" class="toast align-items-center bg-primary-subtle text-primary-emphasis"
+        role="alert" aria-live="assertive" aria-atomic="true" style="width: 500px !important">
+        <div class="d-flex">
+          <div class="toast-body" id="toastBody" style="word-break: break-word"></div>
+          <button type="button" class="btn-close me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+        </div>
+      </div>
+    </div>
 
   </body>
 </html>

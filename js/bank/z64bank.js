@@ -1,4 +1,4 @@
-import { alignTo16, Drum, Instrument, TUNED_SAMPLE } from "./romtypes.js";
+import { alignTo16, Drum, Envelope, Instrument, TUNED_SAMPLE } from "./romtypes.js";
 import { Z64Sample } from "./z64sample.js";
 
 export class Z64Bank {
@@ -227,5 +227,24 @@ export class Z64Bank {
 
     get name(){
         return this.displayName || "Bank";
+    }
+
+    static fromJSON(data){
+        const obj = Object.create(this.prototype);
+        for(const [key, value] of Object.entries(data)){
+            /*instruments = [];
+            sfx = [];
+            drums = [];
+            envelopes = [];    
+            z64samples*/
+
+            if(key == "instruments") obj.instruments = value.map(i => Instrument.fromJSON(i));
+            // else if(key == "sfx") obj.sfx = value.map(i => )
+            else if(key == "drums") obj.drums = value.map(d => Drum.fromJSON(d));
+            else if(key == "envelopes") obj.envelopes = value.map(e => Envelope.fromJSON(e));
+            else if(key == "z64samples") obj.z64samples = value.map(s => Z64Sample.fromJSON(s));
+            else obj[key] = value;
+        }
+        return obj;
     }
 }

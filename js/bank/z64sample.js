@@ -1,4 +1,4 @@
-import { Book, Loop } from "./romtypes.js";
+import { Book, Loop, RomType } from "./romtypes.js";
 
 export class Z64Sample {
     constructor(sampleBankId, offset, address, size, codec, book, loop, waveform){
@@ -116,6 +116,12 @@ export class Z64Sample {
 
     get name (){
         return this.displayName || `Sample ${this.sampleBankId}-${this.address}`;
+    }
+
+    copy(){
+        const obj = Object.assign(Object.create(Object.getPrototypeOf(this)), this);
+        obj.offset = RomType.generateRandomOffset();
+        return obj;
     }
 
     static fromJSON(data){

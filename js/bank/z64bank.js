@@ -93,8 +93,10 @@ export class Z64Bank {
                     sample.sampleAddr,
                     sample.header.size,
                     sample.header.codec,
-                    this.books[i],
-                    this.loops[i],
+                    //this.books[i],
+                    //this.loops[i],
+                    this.books.find(b => b._offset == sample.book),
+                    this.loops.find(l => l._offset == sample.loop),
                     waveform.toBase64()
                 );
                 if(sampleBankMetadata) z64Sample.displayName = sampleBankMetadata.samples[sample.sampleAddr];
@@ -102,13 +104,17 @@ export class Z64Bank {
             });
         }
 
-        delete this.samples;
-        delete this.books;
-        delete this.loops;
-
+        console.log("BANK LOADED");
+        console.log(this);
         /*for(var prop in this){
             console.dir(this[prop], { depth: null });
         }*/
+
+        /*delete this.samples;
+        delete this.books;
+        delete this.loops;*/
+
+        
     }
 
     solveZ64Samples(){
@@ -229,17 +235,25 @@ export class Z64Bank {
         return this.displayName || "Bank";
     }
 
+    // TODO:
+    // - Allow add samples
+    // - Allow add envelopes
+    // - Properly handle offsets (randomize on addition from library, so all offsets are unique... add a method
+    //   that allows any Offset object inside a Bank to swap their offsets) [copy()]. All of this should be rewritten on export tho.
+
+    /* 
+    const generateShortId = (length = 8) => {
+        const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+        const array = new Uint8Array(length);
+        crypto.getRandomValues(array);
+        return Array.from(array, (byte) => chars[byte % chars.length]).join('');
+    };
+    */
+
     static fromJSON(data){
         const obj = Object.create(this.prototype);
         for(const [key, value] of Object.entries(data)){
-            /*instruments = [];
-            sfx = [];
-            drums = [];
-            envelopes = [];    
-            z64samples*/
-
             if(key == "instruments") obj.instruments = value.map(i => Instrument.fromJSON(i));
-            // else if(key == "sfx") obj.sfx = value.map(i => )
             else if(key == "drums") obj.drums = value.map(d => Drum.fromJSON(d));
             else if(key == "envelopes") obj.envelopes = value.map(e => Envelope.fromJSON(e));
             else if(key == "z64samples") obj.z64samples = value.map(s => Z64Sample.fromJSON(s));

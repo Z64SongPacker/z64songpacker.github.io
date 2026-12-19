@@ -37,7 +37,9 @@
         const voices = new Map();
 
         // const banksModal = bootstrap.Modal.getOrCreateInstance('#modalBankSelection');
-        const libraryModal = bootstrap.Modal.getOrCreateInstance('#modalBankLibrary'); 
+        const libraryModal = bootstrap.Modal.getOrCreateInstance('#modalBankLibrary');
+        var librarySelectedGame = "oot"; // <-- Use the current bank's game on load
+        var librarySelectedBankId = 3;
 
         var currentDirectory;
         var bankFileHandle = null;
@@ -51,6 +53,7 @@
         // Current
         var rom = null;
         var bank = null;
+        var currentInstrumentOffset = null;
 
 
         function toast(message, backgroundClass="bg-primary-subtle", textClass="text-primary-emphasis"){
@@ -115,8 +118,11 @@
             $("#loadingOverlay").addClass("d-none");
         }
 
+
+
         async function loadLibrary(){
             $("#collapseOoTBanks").empty();
+            
             ootRom.banks.forEach((b, i) => {
                 $(`#collapseOoTBanks`).append(buildSelector(`btnOoTBank${i}`, i, "sliders", b.name));
                 $(`#btnOoTBank${i}`).on("click", async () => {
@@ -128,10 +134,16 @@
                 });
             });
 
-            //$("#panelLibraryObjectSelector").;
+            // TODO: mm banks
+
+            // TODO: custom banks
         }
 
         async function loadLibraryObjectSelector(game, bankId, type){
+            console.log(`loadLibraryObjectSelector ${game} | ${bankId} | ${type}`);
+            librarySelectedGame = game;
+            librarySelectedBankId = bankId;
+
             let selectedBank = null;
             $("#panelLibraryObjectSelector").empty();
 
@@ -140,38 +152,79 @@
                 selectedBank = ootRom.banks[bankId];    
 
             } else if(game == "mm"){
-
+                // TODO: ...
 
             } else{
                 // Customs
-
+                // TODO: ...
             }
 
             if(!selectedBank) {
-                errorToast("The bank could not be found!");
+                errorToast(`The ${game} bank ${bankId} could not be found!`);
                 
             } else{
-                // Then, add the elements of the type
+                // For instruments, also add their samples and envelope
                 if(type == "instrument"){
                     selectedBank.instruments.forEach((inst, i) => {
                         $("#panelLibraryObjectSelector").append(buildSelector(`btnLibraryInstrument${i}`, i, "guitar", inst.name));
                         $(`#btnLibraryInstrument${i}`).on("click", async function(){
-                            if(inst.lowPitchSample.sample) bank.z64samples.push(selectedBank.z64samples.find(s => s.offset == inst.lowPitchSample.sample));
-                            if(inst.normalPitchSample.sample) bank.z64samples.push(selectedBank.z64samples.find(s => s.offset == inst.normalPitchSample.sample));
-                            if(inst.highPitchSample.sample) bank.z64samples.push(selectedBank.z64samples.find(s => s.offset == inst.highPitchSample.sample));
-                            bank.envelopes.push(selectedBank.envelopes.find(e => e._offset == inst.envelope));
-                            bank.instruments.push(inst);
+                            const instrument = inst.copy();
+                            if(inst.lowPitchSample.sample) {
+                                const lowPitchSample = selectedBank.z64samples.find(s => s.offset == inst.lowPitchSample.sample).copy();
+                                instrument.lowPitchSample.sample = lowPitchSample.offset;
+                                bank.z64samples.push(lowPitchSample)
+                            }
+                            if(inst.normalPitchSample.sample) {
+                                const normalPitchSample = selectedBank.z64samples.find(s => s.offset == inst.normalPitchSample.sample).copy();
+                                instrument.normalPitchSample.sample = normalPitchSample.offset;
+                                bank.z64samples.push(normalPitchSample)
+                            }
+                            if(inst.highPitchSample.sample) {
+                                const highPitchSample = selectedBank.z64samples.find(s => s.offset == inst.highPitchSample.sample).copy();
+                                instrument.highPitchSample.sample = highPitchSample.offset;
+                                bank.z64samples.push(highPitchSample)
+                            }
+
+                            const envelope = selectedBank.envelopes.find(e => e._offset == inst.envelope).copy();
+                            instrument.envelope = envelope._offset;
+                            bank.envelopes.push(envelope);
+                            
+                            bank.instruments.push(instrument);
                             await loadBank();
+                            toast(`Instrument ${instrument.name} added correctly!`);
                         });
                     });
                     
+                } else if(type == "sample"){
+                    selectedBank.z64samples.forEach(async (sample, i) => {
+                        $("#panelLibraryObjectSelector").append(buildSelector(`btnLibrarySample${i}`, i, "wave-square", sample.name));
+                        $(`#btnLibrarySample${i}`).on("click", async function(){
+                            bank.z64samples.push(sample.copy());
+                            await loadBank();
+                            toast(`Sample ${sample.name} added correctly!`);
+                        });
+                    });
+
+                } else if(type == "envelope"){
+                    selectedBank.envelopes.forEach(async (envelope, i) => {
+                        $("#panelLibraryObjectSelector").append(buildSelector(`btnLibraryEnvelope${i}`, i, "envelope", envelope.name));
+                        $(`#btnLibraryEnvelope${i}`).on("click", async function(){
+                            bank.envelopes.push(envelope.copy());
+                            await loadBank();
+                            toast(`Envelope ${envelope.name} added correctly!`);
+                        });
+                    });
                 }
+
+                // DRUMS DRUMS DRUMS !!!
             }
         }
 
-        async function openLibrary(){
+        async function openLibrary(type){
+            // By default
+            $("#ddlBankObjectSelector").val(type);
+            await loadLibraryObjectSelector(librarySelectedGame, librarySelectedBankId, type || "instrument");
             libraryModal.show();
-            loadLibraryObjectSelector("oot", 3, "instrument");
         }
 
         async function loadFileSystemView(path){
@@ -280,8 +333,8 @@
             $("#panelBankView").removeClass("d-none");
             $("#titleBankName").text(bank.name);
 
-            console.log("BANK LOADED: " + bank.name);
-            console.log(bank);
+            //console.log("BANK LOADED: " + bank.name);
+            //console.log(bank);
 
             // Load the instruments for the sidebar
             $("#collapseInstruments").empty();
@@ -302,7 +355,7 @@
             $("#collapseEnvelopes").empty();
             bank.envelopes.forEach((env, i) => {
                 $(`#collapseEnvelopes`).append(buildSelector(`btnEnvelope${i}`, i, "envelope", env.name));
-                $(`#btnEnvelope${i}`).on("click", () => loadEnvelopeView(env, true));
+                $(`#btnEnvelope${i}`).on("click", () => loadEnvelopeView(env._offset, true));
             });
 
             // Load the instrument slots
@@ -329,6 +382,11 @@
                 $(`#ddlInstrumentSlot${i}`).val(instrument?._offset);
 
                 // Actions
+                $(`#ddlInstrumentSlot${i}`).on("change", function(){
+                    //  TODO: SHOULDN'T THIS CONNECT THE INSTRUMENTS BY OFFSET INSTEAD OF INDEX ???
+                    bank.instrumentSlots[i] = bank.instruments.findIndex(inst => inst._offset == this.value);
+                    loadBank();
+                });
                 $(`#btnEditInstrumentSlot${i}`).on("click", function(){
                     loadInstrumentView($(`#ddlInstrumentSlot${i}`).val());
                 });
@@ -402,8 +460,12 @@
 
         function loadInstrumentView(offset){
             var instrument = bank.instruments.find((i) => i._offset == offset);
-            if(!instrument) return; // TODO: errors!
+            if(!instrument) {
+                errorToast("Couldn't load instrument at offset " + offset + "!");
+                return;
+            }
 
+            currentInstrumentOffset = offset;
             hideAllViews();
             $("#panelInstrumentView").removeClass("d-none");
             $("#titleInstrumentName").text(instrument.name);
@@ -420,7 +482,7 @@
             $("#txtHighSplit").val(instrument.normalRangeHi);
             $("#txtInstrumentReleaseRate").val(instrument.releaseRate);
             $("#ddlInstrumentEnvelope").val(instrument.envelope);
-            loadEnvelopeView(bank.envelopes.find(e => e._offset == instrument.envelope));
+            loadEnvelopeView(instrument.envelope);
         
             // buildInstrumentPiano(instrument);
             buildPiano("#pianoInstrument", (midi) => {
@@ -469,7 +531,7 @@
                     $("#txtDrumPan").val(drum.pan);
                     $("#txtDrumReleaseRate").val(drum.releaseRate);
                     $("#ddlDrumEnvelope").val(drum.envelope);
-                    loadEnvelopeView(bank.envelopes.find(e => e._offset == drum.envelope));
+                    loadEnvelopeView(drum.envelope);
 
                     $("#titleDrumNote").text(`Drum note ${(midi - 21)}`)
                     $(".key").removeClass("selected");
@@ -515,7 +577,6 @@
                 if(!data) return;
 
                 const pcm = data.sample.decodeVadpcm();
-                console.log(pcm);
                 const buffer = audioContext.createBuffer(1, pcm.length, 32000);   // always 32 kHz, like the game
                 const ch = buffer.getChannelData(0);
                 for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
@@ -635,7 +696,7 @@
                         beginAtZero: true,
                         title: {
                             display: true,
-                            text: 'Time (ms)'
+                            text: 'Time (seconds)'
                         }
                     },
                     y: {
@@ -649,7 +710,9 @@
                 }
             }
         });
-        async function loadEnvelopeView(envelope, standalone = false){
+        async function loadEnvelopeView(offset, standalone = false){
+            console.log("LOADING ENVELOPE " + offset);
+            const envelope = bank.envelopes.find(e => e._offset == offset);
             if(standalone) hideAllViews();
             $("#btnEnvelopeBackToMain, #hrEnvelopeViewBottom").toggleClass("d-none", !standalone);
             $("#hrEnvelopeViewTop").toggleClass("opacity-0", standalone)
@@ -672,7 +735,7 @@
                             <input type="text" id="txtEnvelopeTime${i}" class="form-control col" value="${point.delay}" />
                             <label class="col-auto">Amplitude:</label>
                             <input type="text" id="txtEnvelopeAmplitude${i}" class="form-control col" value="${point.arg}" />
-                            <i id="btnRemoveEnvelopePoint0" class="icon-button col-auto fa-solid fa-minus" title="Remove this envelope point"></i>
+                            <i id="btnRemoveEnvelopePoint${i}" class="icon-button col-auto fa-solid fa-minus" title="Remove this envelope point"></i>
                         </div>
                         <hr class="my-2">`
                     );
@@ -683,15 +746,38 @@
                     const ticks = delayToTicks(currentDelay);
                     const time = ticks * TICK;
                     data.push({x: time, y: amplitude});
+                    
+                    $(`#txtEnvelopeTime${i}`).on("change", function(){
+                        point.delay = Number(this.value);
+                        loadEnvelopeView(offset, standalone);
+                    });
+                    $(`#txtEnvelopeAmplitude${i}`).on("change", function(){
+                        point.arg = Number(this.value);
+                        loadEnvelopeView(offset, standalone);
+                    });
+                    $(`#btnRemoveEnvelopePoint${i}`).on("click", function(){
+                        envelope.points.splice(i, 1);
+                        loadEnvelopeView(offset, standalone);
+                    });
 
                 // Write the terminator
                 } else{
                     $("#ddlEnvelopeTerminator").val(point.delay);
+                    $("#ddlEnvelopeTerminator").on("change", function(){
+                        point.delay = Number(this.value);
+                        loadEnvelopeView(offset, standalone);
+                    });
                     // TODO: IMPLEMENT GOTO TERMINATOR !
                 }
             });
 
             chart.update();
+
+            // EVENTS
+            $("#btnAddNewEnvelopePoint").on("click", function(){
+                envelope.points.splice(-1, 0, new EnvelopePoint(10, 0))
+                loadEnvelopeView(offset, standalone);
+            });
         }
 
         // =======================
@@ -708,6 +794,11 @@
             // FILE SYSTEM
             $("#btnNewBank").on("click", newEmptyBank);
 
+            // LIBRARY
+            $("#ddlBankObjectSelector").on("change", async function() {
+                await loadLibraryObjectSelector(librarySelectedGame, librarySelectedBankId, this.value);
+            });
+
             // BANK EDITOR
             $("#btnBankEditorBack").on("click", loadFileSystemView);
             $("#btnBankSave").on("click", saveBank);
@@ -716,22 +807,39 @@
             // Sidebar
             $("#btnHeader").on("click", loadBank);
             $("#btnDrums").on("click", loadDrumView);
-            $("#btnAddNewInstrument").on("click", function(){
-                openLibrary("instrument");
-            });
+            $("#btnAddNewInstrument").on("click", () => openLibrary("instrument"));
+            $("#btnAddNewSample").on("click", () => openLibrary("sample"));
+            $("#btnAddNewEnvelope").on("click", () => openLibrary("envelope"));
 
             // Store ROMs on OPFS so the user doesn't need to re-add it every time
             $("#filerom").on("change", saveRom);
             $(".btnBackToMain").on("click", loadBank);
-
-
+            
             // Header
             $("#btnAddNewInstrumentSlot").on("click", function(){
                 bank.instrumentSlots.push(null);
                 loadBank();
             });
 
-            
+            // Instrument
+            $("#panelInstrumentView").find("input, select").on("change", function(){
+                const instrument = bank.instruments.find((i) => i._offset == currentInstrumentOffset);
+                const val = Number(this.value);
+
+                if(this.id == "ddlLowPitchSample") instrument.lowPitchSample.sample = this.value;
+                else if(this.id == "txtLowPitchSampleTuning") instrument.lowPitchSample.tuning = val;
+                else if(this.id == "ddlNormalPitchSample") instrument.normalPitchSample.sample = this.value;
+                else if(this.id == "txtNormalPitchSampleTuning") instrument.normalPitchSample.tuning = val;
+                else if(this.id == "ddlHighPitchSample") instrument.highPitchSample.sample = this.value;
+                else if(this.id == "txtHighPitchSampleTuning") instrument.highPitchSample.tuning = val;
+                else if(this.id == "txtLowSplit") instrument.normalRangeLo = val;
+                else if(this.id == "txtHighSplit") instrument.normalRangeHi = val;
+                else if(this.id == "ddlInstrumentEnvelope") instrument.envelope = this.value;
+                else if(this.id == "txtInstrumentReleaseRate") instrument.releaseRate = val;
+                else return;
+
+                loadInstrumentView(currentInstrumentOffset);
+            });
         });
     </script>
 
@@ -768,17 +876,19 @@
                 </div>
                 <div id="collapseInstruments" class="collapse show"></div>
 
-                <div id="btnSamples" class="btn-folder row align-items-center">
+                <div id="btnSamples" class="btn-folder row g-0 align-items-center">
+                    <i class="col-auto fa-solid fa-angle-down ms-2 opacity-50"></i>
                     <i class="col-auto fa-solid fa-fw fa-wave-square mx-2"></i>
                     <b class="col text-left">Samples</b>
-                    <i class="col-auto fa-solid fa-caret-down me-2 mt-1"></i>
+                    <i id="btnAddNewSample" class="col-auto fa-solid fa-plus me-2" title="Add new sample"></i>
                 </div>
                 <div id="collapseSamples" class="collapse show"></div>
 
-                <div id="btnEnvelopes" class="btn-folder row align-items-center">
+                <div id="btnEnvelopes" class="btn-folder row g-0 align-items-center">
+                    <i class="col-auto fa-solid fa-angle-down ms-2 opacity-50"></i>
                     <i class="col-auto fa-solid fa-fw fa-envelope mx-2"></i>
                     <b class="col text-left">Envelopes</b>
-                    <i class="col-auto fa-solid fa-caret-down me-2 mt-1"></i>
+                    <i id="btnAddNewEnvelope" class="col-auto fa-solid fa-plus me-2" title="Add new envelope"></i>
                 </div>
                 <div id="collapseEnvelopes" class="collapse show"></div>
             </div>
@@ -969,7 +1079,7 @@
                                     <select id="ddlEnvelopeTerminator" class="form-control col">
                                         <option value="0">DISABLE | Level becomes 0 immediatly</option>
                                         <option value="-1">HANG | Hold current level until note-off</option>
-                                        <option value="-2">GOTO | Jumps to point and keeps going</option>
+                                        <option value="-2" disabled>GOTO | Jumps to point and keeps going</option>
                                         <option value="-3">RESTART | Starts envelope from starting point, without reseting level</option>
                                     </select>
                                 </div>

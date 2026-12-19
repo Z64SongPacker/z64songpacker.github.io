@@ -57,6 +57,20 @@ export class RomType {
         return alignTo16(this.properties.reduce((total, current) => total + current[1].size(), 0));
     }
 
+    // All copies asign a different offset, to avoid clashes
+    // DONT FORGET to asign those offsets back!
+    copy(){
+        const obj = Object.assign(Object.create(Object.getPrototypeOf(this)), this);
+        obj._offset = RomType.generateRandomOffset();
+        return obj;
+    }
+    static generateRandomOffset(length = 8) {
+        const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+        const array = new Uint8Array(length);
+        crypto.getRandomValues(array);
+        return Array.from(array, (byte) => chars[byte % chars.length]).join('');
+    };
+
     static fromJSON(data){
         return Object.assign(Object.create(this.prototype), data);
     }

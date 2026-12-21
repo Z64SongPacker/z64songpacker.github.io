@@ -88,15 +88,11 @@ export class Z64Bank {
                 if(sampleBank.samples.some(s => s.sampleBankId == sampleBankId && s.offset == sample.sampleAddr)) return;
                 const waveform = new Uint8Array(sampleBank.bytes.buffer, sampleBank.bytes.byteOffset + sample.sampleAddr, sample.header.size);
                 var z64Sample = new Z64Sample(
-                    sampleBankId,
-                    sample._offset,
-                    sample.sampleAddr,
-                    sample.header.size,
-                    sample.header.codec,
-                    //this.books[i],
-                    //this.loops[i],
+                    this.game,
+                    sample,
                     this.books.find(b => b._offset == sample.book),
                     this.loops.find(l => l._offset == sample.loop),
+                    sampleBankId,
                     waveform.toBase64()
                 );
                 if(sampleBankMetadata) z64Sample.displayName = sampleBankMetadata.samples[sample.sampleAddr];
@@ -117,7 +113,39 @@ export class Z64Bank {
         
     }
 
-    solveZ64Samples(){
+    isUnused(obj){
+        if(obj instanceof Instrument){
+            const instrumentIndex = this.instruments.findIndex(i => i._offset == obj._offset);
+            return !this.instrumentSlots.includes(instrumentIndex);
+
+        } else if(obj instanceof Z64Sample){
+            return !this.drums.some(d => d.sample.sample == obj.offset) && !this.instruments.some(i =>
+                i.lowPitchSample.sample == obj.offset ||
+                i.normalPitchSample.sample == obj.offset ||
+                i.highPitchSample.sample == obj.offset
+            );
+
+        } else if(obj instanceof Envelope){
+            return !this.drums.some(d => d.envelope == obj._offset) && !this.instruments.some(i => i.envelope == obj._offset);
+        }
+
+        return false;
+    }
+
+    // Separates z64samples into sample + book + loop for .zbank writing
+    unpackZ64Samples(){
+        this.samples = [];
+        this.books = [];
+        this.loops = [];
+        for(const z64Sample of this.z64samples){
+            this.samples.push(z64Sample.sample);
+            this.books.push(z64Sample.book);
+            this.loops.push(z64Sample.loop);
+        }
+    }
+
+    // Removes any unused object to reduce bank space
+    optimize(){
         
     }
 
@@ -126,15 +154,19 @@ export class Z64Bank {
         var data = new DataView(out.buffer, out.byteOffset, out.byteLength);
         data.setUint8(0, this.medium);
         data.setUint8(1, this.cachePolicy);
-        data.setUint8(2, this.sampleBankId1);
+        data.setUint8(2, this.sampleBankId1); // <--- SOLVE THESE FROM THE SAMPLES !!!
         data.setUint8(3, this.sampleBankId2);
-        data.setUint8(4, this.numInstruments); // <-- TODO: GRAB THESE FROM THE ARRAYS
-        data.setUint8(5, this.numDrums);
-        data.setUint16(6, this.numSfx);
+        data.setUint8(4, this.instrumentSlots.length);
+        data.setUint8(5, this.drums.length);
+        data.setUint16(6, this.sfx.length);
         return out;
     }   
 
     writeZBank(){
+        // Prepare the bank for export
+        this.optimize();
+        this.unpackZ64Samples();
+
         // First, we calculate their sizes, so we can resolve their offsets properly
         var drumListOffset = alignTo16(4 + 4 + (this.instrumentSlots.length * 4));
         var instrumentsOffset = alignTo16(drumListOffset + (this.drums.length * 4));
@@ -157,6 +189,90 @@ export class Z64Bank {
         var out = new Uint8Array(totalSize);
         var data = new DataView(out.buffer, out.byteOffset, out.byteLength);
 
+
+        // We start with the leaf elements, going up by dependencies, so we can solve their offsets
+
+        // 1. ----------------------------------------- Envelope, Book, Loop
+
+        // ENVELOPES
+        for(var envelope of this.envelopes){
+            console.log("Adding envelope at position: " + envelopesOffset.toString(16));
+            this.instruments.forEach(inst => {
+                if(inst.envelope == envelope._offset) inst.envelope = envelopesOffset;
+            });
+            this.drums.forEach(drum => {
+                if(drum.envelope == envelope._offset) drum.envelope = envelopesOffset;
+            });
+            envelope._offset = envelopesOffset;
+            envelope.write(data, envelopesOffset);
+            envelopesOffset += envelope.size();
+        }
+
+        // BOOKS
+        for(var book of this.books){
+            console.log("Adding book at position: " + booksOffset.toString(16));
+            this.samples.forEach(sample => {
+                if(sample.book == book._offset) sample.book = booksOffset;
+            });
+            book._offset = booksOffset;
+            book.write(data, booksOffset);
+            booksOffset += book.size();
+        }
+
+        // LOOPS
+        for(var loop of this.loops){
+            console.log("Adding loop at position: " + loopsOffset.toString(16));
+            this.samples.forEach(sample => {
+                if(sample.loop == loop._offset) sample.loop = loopsOffset;
+            });
+            loop._offset = loopsOffset;
+            loop.write(data, loopsOffset);
+            loopsOffset += loop.size();
+        }
+
+
+        // 2. ----------------------------------------- Sample
+
+        // SAMPLE
+        for(var sample of this.samples){
+            console.log("Adding sample at position: " + samplesOffset.toString(16));
+            this.instruments.forEach(inst => {
+                if(inst.lowPitchSample.sample == sample._offset) inst.lowPitchSample.sample = samplesOffset;
+                if(inst.normalPitchSample.sample == sample._offset) inst.normalPitchSample.sample = samplesOffset;
+                if(inst.highPitchSample.sample == sample._offset) inst.highPitchSample.sample = samplesOffset;
+            });
+            this.drums.forEach(drum => {
+                if(drum.sample.sample == sample._offset) drum.sample.sample = samplesOffset;
+            });
+            sample._offset = samplesOffset;
+            sample.write(data, samplesOffset);
+            samplesOffset += sample.size();
+        }
+
+
+        // 3. ----------------------------------------- Instrument, Drum
+
+        // INSTRUMENTS
+        for(var instrument of this.instruments){
+            console.log("Adding instrument at position: " + instrumentsOffset.toString(16));
+            instrument._offset = instrumentsOffset;
+
+            instrument.write(data, instrumentsOffset);
+            instrumentsOffset += instrument.size();
+        }
+
+        // DRUMS
+        for(var drum of this.drums){
+            console.log("Adding drum at position: " + drumsOffset.toString(16));
+            drum._offset = drumsOffset;
+
+            drum.write(data, drumsOffset);
+            drumsOffset += drum.size();
+        }
+
+
+        // 3. ----------------------------------------- Header
+
         // HEADER
         data.setUint32(0, drumListOffset); // Drum list offset
         data.setUint32(4, 0); // SFX list offset
@@ -174,84 +290,13 @@ export class Z64Bank {
         }
 
         // SFX LIST
-        // None, we'll not implement it right now
-
-        // INSTRUMENTS
-        for(var instrument of this.instruments){
-            if(instrument){
-                console.log("Adding instrument at position: " + instrumentsOffset.toString(16) + " with size: " + instrument.size().toString(16));
-                instrument.write(data, instrumentsOffset);
-                instrumentsOffset += instrument.size();
-            }
-        }
-
-        // DRUMS
-        for(var drum of this.drums){
-            drum.write(data, drumsOffset);
-            drumsOffset += drum.size();
-        }
-
-        // ENVELOPES
-        for(var envelope of this.envelopes){
-            // console.log("Adding envelope at position: " + envelopesOffset.toString(16));
-            envelope.write(data, envelopesOffset);
-            envelopesOffset += envelope.size();
-
-            // TODO: HERE, RESOLVE ANY OFFSETS!
-        }
-
-
-        // SAMPLES
-        // TODO: Unpack the z64samples and separate them in sample, book and loop
-
-        /*for(var sample of this.samples){
-            sample.write(data, samplesOffset);
-            samplesOffset += sample.size();
-
-            // TODO: HERE, RESOLVE ANY OFFSETS!
-        }
-
-        // BOOKS
-        for(var book of this.books){
-            console.log("Adding book at position: " + booksOffset.toString(16));
-            book.write(data, booksOffset);
-            booksOffset += book.size();
-
-            // TODO: HERE, RESOLVE ANY OFFSETS!
-        }
-
-        // LOOPS
-        for(var loop of this.loops){
-            loop.write(data, loopsOffset);
-            loopsOffset += loop.size();
-
-            // TODO: HERE, RESOLVE ANY OFFSETS!
-        }*/
+        // None, we'll not implement it right now... Don't even know if it's safe to do so
         
         return out;
     }
 
     get name(){
         return this.displayName || "Bank";
-    }
-
-    isUnused(obj){
-        if(obj instanceof Instrument){
-            const instrumentIndex = this.instruments.findIndex(i => i._offset == obj._offset);
-            return !this.instrumentSlots.includes(instrumentIndex);
-
-        } else if(obj instanceof Z64Sample){
-            return !this.drums.some(d => d.sample.sample == obj.offset) && !this.instruments.some(i =>
-                i.lowPitchSample.sample == obj.offset ||
-                i.normalPitchSample.sample == obj.offset ||
-                i.highPitchSample.sample == obj.offset
-            );
-
-        } else if(obj instanceof Envelope){
-            return !this.drums.some(d => d.envelope == obj._offset) && !this.instruments.some(i => i.envelope == obj._offset);
-        }
-
-        return false;
     }
 
     static fromJSON(data){

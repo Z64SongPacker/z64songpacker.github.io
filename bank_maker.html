@@ -237,7 +237,7 @@
                     });
                 }
 
-                // DRUMS DRUMS DRUMS !!!
+                // TODO: DRUMS DRUMS DRUMS !!!
             }
         }
 
@@ -328,13 +328,23 @@
             toast(`Changes saved to file ${bankFileHandle.name}!`);
         }
 
+        async function exportBank(){
+            var outBankMeta = bank.writeBankMeta();
+            var outZBank = bank.writeZBank();
+            
+            saveAs(new Blob([outBankMeta], { type: "application/octet-stream" }), `${bank.name}.bankmeta`);
+            saveAs(new Blob([outZBank], { type: "application/octet-stream" }), `${bank.name}.zbank`);
+        }
+
         // ==========================
 
         function hideAllViews(){
             $("#panelBankView, #panelInstrumentView, #panelDrumView, #panelEnvelopeView").addClass("d-none");
         }
 
-        //function buildSelector(id, index, icon, name, append = ""){
+        // TODO: IMPLEMENT DELETION OF BANK ELEMENTS
+        // DO FULL EXPORT (omiting unused elements!)
+
         function buildSelector(options){
             return `<div class="btn-file row align-items-center g-0 ${options.class ?? ""}" id="${options.id}">
                         <span class="col-auto px-2 opacity-25 border-start"><i class="fa-solid fa-${options.icon}"></i></span>
@@ -355,50 +365,7 @@
             //console.log("BANK LOADED: " + bank.name);
             //console.log(bank);
 
-            // Load the instruments for the sidebar
-            $("#collapseInstruments").empty();
-            bank.instruments.forEach((inst, i) => {
-                const isUnused = bank.isUnused(inst);
-                $(`#collapseInstruments`).append(buildSelector({
-                    id: `btnInstrument${i}`,
-                    index: i,
-                    icon: "guitar",
-                    name: inst.name,
-                    append: isUnused ? `<i class="fa-solid fa-minus col-auto me-2"></i>` : "",
-                    class: isUnused ? "text-danger" : ""
-                }));
-                $(`#btnInstrument${i}`).on("click", () => loadInstrumentView(inst._offset));
-            });
-
-            // Load the decoded samples, for easy finding afterwards
-            // No manual editing of books or loops >:I
-            $("#collapseSamples").empty();
-            bank.z64samples.forEach((sample, i) => {
-                const isUnused = bank.isUnused(sample);
-                $(`#collapseSamples`).append(buildSelector({
-                    id: `btnSample${i}`,
-                    index: i,
-                    icon: "wave-square",
-                    name: sample.name,
-                    append: isUnused ? `<i class="fa-solid fa-minus col-auto me-2"></i>` : "",
-                    class: isUnused ? "text-danger" : ""
-                }));
-            });
-
-            // Load the envelopes
-            $("#collapseEnvelopes").empty();
-            bank.envelopes.forEach((env, i) => {
-                const isUnused = bank.isUnused(env);
-                $(`#collapseEnvelopes`).append(buildSelector({
-                    id: `btnEnvelope${i}`,
-                    index: i,
-                    icon: "envelope",
-                    name: env.name,
-                    append: isUnused ? `<i class="fa-solid fa-minus col-auto me-2"></i>` : "",
-                    class: isUnused ? "text-danger" : ""
-                }));
-                $(`#btnEnvelope${i}`).on("click", () => loadEnvelopeView(env._offset, true));
-            });
+            await loadSidePanel();
 
             // Load the instrument slots
             $("#panelInstrumentSelector").empty();
@@ -498,6 +465,53 @@
             for(var env of bank.envelopes){
                 $("#ddlDrumEnvelope, #ddlInstrumentEnvelope").append(`<option value="${env._offset}">${env.name}</option>`);
             }
+        }
+
+        async function loadSidePanel(){
+            // Load the instruments for the sidebar
+            $("#collapseInstruments").empty();
+            bank.instruments.forEach((inst, i) => {
+                const isUnused = bank.isUnused(inst);
+                $(`#collapseInstruments`).append(buildSelector({
+                    id: `btnInstrument${i}`,
+                    index: i,
+                    icon: "guitar",
+                    name: inst.name,
+                    append: isUnused ? `<i class="fa-solid fa-minus col-auto me-2"></i>` : "",
+                    class: isUnused ? "text-danger" : ""
+                }));
+                $(`#btnInstrument${i}`).on("click", () => loadInstrumentView(inst._offset));
+            });
+
+            // Load the decoded samples, for easy finding afterwards
+            // No manual editing of books or loops >:I
+            $("#collapseSamples").empty();
+            bank.z64samples.forEach((sample, i) => {
+                const isUnused = bank.isUnused(sample);
+                $(`#collapseSamples`).append(buildSelector({
+                    id: `btnSample${i}`,
+                    index: i,
+                    icon: "wave-square",
+                    name: sample.name,
+                    append: isUnused ? `<i class="fa-solid fa-minus col-auto me-2"></i>` : "",
+                    class: isUnused ? "text-danger" : ""
+                }));
+            });
+
+            // Load the envelopes
+            $("#collapseEnvelopes").empty();
+            bank.envelopes.forEach((env, i) => {
+                const isUnused = bank.isUnused(env);
+                $(`#collapseEnvelopes`).append(buildSelector({
+                    id: `btnEnvelope${i}`,
+                    index: i,
+                    icon: "envelope",
+                    name: env.name,
+                    append: isUnused ? `<i class="fa-solid fa-minus col-auto me-2"></i>` : "",
+                    class: isUnused ? "text-danger" : ""
+                }));
+                $(`#btnEnvelope${i}`).on("click", () => loadEnvelopeView(env._offset, true));
+            });
         }
 
         function loadInstrumentView(offset){
@@ -851,6 +865,7 @@
             $("#btnBankEditorBack").on("click", loadFileSystemView);
             $("#btnBankSave").on("click", saveBank);
             $("#btnBankDownload").on("click", downloadBank);
+            $("#btnBankExport").on("click", exportBank);
 
             // Sidebar
             $("#btnHeader").on("click", loadBank);
@@ -898,6 +913,7 @@
                 loadDrumView();
             });
             $("#panelDrumNoteEditor").find("input, select").on("change", function(){
+                console.log("EDITING DRUM " + currentDrumIndex);
                 const drum = bank.drums[currentDrumIndex];
                 const val = Number(this.value);
                 if(!drum) return;
@@ -925,7 +941,14 @@
                     <i id="btnBankEditorBack" class="icon-button col-auto fa-solid fa-lg fa-arrow-left"></i>
                     <h5 class="col opacity-50 mb-0">Bank editor</h5>
                     <i id="btnBankSave" class="icon-button col-auto fa-solid fa-floppy-disk"></i>
-                    <i id="btnBankDownload" class="icon-button col-auto fa-solid fa-download"></i>
+
+                    <div class="dropdown col-auto">
+                        <i class="icon-button fa-solid fa-download" data-bs-toggle="dropdown"></i>
+                        <ul class="dropdown-menu">
+                            <li><a id="btnBankDownload" class="dropdown-item" href="#">Download .z64bank</a></li>
+                            <li><a id="btnBankExport" class="dropdown-item" href="#">Download .zbank + .bankmeta</a></li>
+                        </ul>
+                    </div>
                 </div>
                 
 

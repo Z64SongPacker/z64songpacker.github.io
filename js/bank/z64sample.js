@@ -1,17 +1,29 @@
-import { Book, Loop, RomType } from "./romtypes.js";
+import { Book, Loop, RomType, Sample } from "./romtypes.js";
 
 export class Z64Sample {
-    constructor(sampleBankId, offset, address, size, codec, book, loop, waveform){
+    constructor(game, sample, book, loop, sampleBankId, waveform){
+        this.game = game;
+        this.sample = sample;
+        this.book = book;
+        this.loop = loop;
+        this.sampleBankId = sampleBankId;
+        this.waveform = waveform;
+    }
+
+    /*constructor(sampleBankId, offset, address, size, codec, book, loop, waveform){
         this.sampleBankId = sampleBankId;
         // TODO: Maybe store the full sample header? That would be more tidy I think...
         this.offset = offset; // Local bank offset
         this.address = address; // Address of the waveform on the rom
         this.size = size;
         this.codec = codec;
+
+
         this.book = book;
         this.loop = loop;
+
         this.waveform = waveform;
-    }
+    }*/
 
     // Won't try to pretend I understand properly how the decoding/encoding works
     // So this is a port (aka shameless copy) of that functionality from decomp
@@ -26,7 +38,7 @@ export class Z64Sample {
         var state = new Int32Array(16);
         var inPos = 0;
         var nSamples = this.loop.end;
-        var frameSize = (this.codec == 3) ? 5 : 9;
+        var frameSize = (this.sample.codec == 3) ? 5 : 9;
 
         var inputBuffer = Uint8Array.fromBase64(this.waveform);
         var outputBuffer = new Int16Array(Math.floor(inputBuffer.length / frameSize) * 16);
@@ -114,23 +126,32 @@ export class Z64Sample {
         return Math.floor(out / 2048);
     }
 
-    get name (){
-        return this.displayName || `Sample ${this.sampleBankId}-${this.address}`;
+    get name(){
+        return this.displayName || `Sample ${this.sampleBankId}-${this.sample.sampleAddr}`;
+    }
+
+    get offset(){
+        return this.sample._offset;
     }
 
     copy(){
         const obj = Object.assign(Object.create(Object.getPrototypeOf(this)), this);
-        obj.offset = RomType.generateRandomOffset();
+        obj.sample._offset = RomType.generateRandomOffset();
+        obj.book._offset = RomType.generateRandomOffset();
+        obj.loop._offset = RomType.generateRandomOffset();
+        obj.sample.book = obj.book._offset;
+        obj.sample.loop = obj.loop._offset;
         return obj;
     }
 
     static fromJSON(data){
         const obj = Object.create(this.prototype);
         for(const [key, value] of Object.entries(data)){
-            if(key == "book") obj.book = Book.fromJSON(value);
+            if(key == "sample") obj.sample = Sample.fromJSON(value);
+            else if(key == "book") obj.book = Book.fromJSON(value);
             else if(key == "loop") obj.loop = Loop.fromJSON(value);
             //else if(key == "decodedBuffer") obj.decodedBuffer = new Int32Array(value);
-            else obj[key] = value;
+            else if(key != "offset") obj[key] = value;
         }
         return obj;
     }

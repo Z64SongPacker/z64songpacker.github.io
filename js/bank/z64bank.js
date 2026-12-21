@@ -235,20 +235,24 @@ export class Z64Bank {
         return this.displayName || "Bank";
     }
 
-    // TODO:
-    // - Allow add samples
-    // - Allow add envelopes
-    // - Properly handle offsets (randomize on addition from library, so all offsets are unique... add a method
-    //   that allows any Offset object inside a Bank to swap their offsets) [copy()]. All of this should be rewritten on export tho.
+    isUnused(obj){
+        if(obj instanceof Instrument){
+            const instrumentIndex = this.instruments.findIndex(i => i._offset == obj._offset);
+            return !this.instrumentSlots.includes(instrumentIndex);
 
-    /* 
-    const generateShortId = (length = 8) => {
-        const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
-        const array = new Uint8Array(length);
-        crypto.getRandomValues(array);
-        return Array.from(array, (byte) => chars[byte % chars.length]).join('');
-    };
-    */
+        } else if(obj instanceof Z64Sample){
+            return !this.drums.some(d => d.sample.sample == obj.offset) && !this.instruments.some(i =>
+                i.lowPitchSample.sample == obj.offset ||
+                i.normalPitchSample.sample == obj.offset ||
+                i.highPitchSample.sample == obj.offset
+            );
+
+        } else if(obj instanceof Envelope){
+            return !this.drums.some(d => d.envelope == obj._offset) && !this.instruments.some(i => i.envelope == obj._offset);
+        }
+
+        return false;
+    }
 
     static fromJSON(data){
         const obj = Object.create(this.prototype);

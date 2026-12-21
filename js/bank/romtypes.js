@@ -154,6 +154,16 @@ export class Drum extends RomType{
             ["envelope", ENVELOPE]
         ];
     }
+    static empty(bank){
+        const drum = Object.create(this.prototype);
+        drum.releaseRate = 240;
+        drum.pan = 64;
+        drum.sample = TUNED_SAMPLE;
+        drum.sample.sample = bank.z64samples[0].offset ?? null;
+        drum.sample.tuning = 1;
+        drum.envelope = bank.envelopes[0]._offset ?? null; // <-- ADD IF DOESN'T EXIST?
+        return drum;
+    }
 }
 
 export class Instrument extends RomType{

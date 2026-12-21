@@ -32,7 +32,7 @@
         import * as bootstrap from "bootstrap";
         import { Z64Rom } from "./js/bank/z64rom.js";
         import { Z64Bank } from "./js/bank/z64bank.js";
-        import { EnvelopePoint } from "./js/bank/romtypes.js";
+        import { EnvelopePoint, Drum } from "./js/bank/romtypes.js";
         const audioContext = new AudioContext();
         const voices = new Map();
 
@@ -54,6 +54,7 @@
         var rom = null;
         var bank = null;
         var currentInstrumentOffset = null;
+        var currentDrumIndex = null;
 
 
         function toast(message, backgroundClass="bg-primary-subtle", textClass="text-primary-emphasis"){
@@ -124,7 +125,12 @@
             $("#collapseOoTBanks").empty();
             
             ootRom.banks.forEach((b, i) => {
-                $(`#collapseOoTBanks`).append(buildSelector(`btnOoTBank${i}`, i, "sliders", b.name));
+                $(`#collapseOoTBanks`).append(buildSelector({
+                    id: `btnOoTBank${i}`,
+                    index: i,
+                    icon: "sliders",
+                    name: b.name
+                }));
                 $(`#btnOoTBank${i}`).on("click", async () => {
 
                     loadLibraryObjectSelector("oot", i, $("#ddlBankObjectSelector").val());
@@ -166,7 +172,12 @@
                 // For instruments, also add their samples and envelope
                 if(type == "instrument"){
                     selectedBank.instruments.forEach((inst, i) => {
-                        $("#panelLibraryObjectSelector").append(buildSelector(`btnLibraryInstrument${i}`, i, "guitar", inst.name));
+                        $("#panelLibraryObjectSelector").append(buildSelector({
+                            id: `btnLibraryInstrument${i}`,
+                            index: i,
+                            icon: "guitar",
+                            name: inst.name
+                        }));
                         $(`#btnLibraryInstrument${i}`).on("click", async function(){
                             const instrument = inst.copy();
                             if(inst.lowPitchSample.sample) {
@@ -197,7 +208,12 @@
                     
                 } else if(type == "sample"){
                     selectedBank.z64samples.forEach(async (sample, i) => {
-                        $("#panelLibraryObjectSelector").append(buildSelector(`btnLibrarySample${i}`, i, "wave-square", sample.name));
+                        $("#panelLibraryObjectSelector").append(buildSelector({
+                            id: `btnLibrarySample${i}`,
+                            index: i,
+                            icon: "wave-square",
+                            name: sample.name
+                        }));
                         $(`#btnLibrarySample${i}`).on("click", async function(){
                             bank.z64samples.push(sample.copy());
                             await loadBank();
@@ -207,7 +223,12 @@
 
                 } else if(type == "envelope"){
                     selectedBank.envelopes.forEach(async (envelope, i) => {
-                        $("#panelLibraryObjectSelector").append(buildSelector(`btnLibraryEnvelope${i}`, i, "envelope", envelope.name));
+                        $("#panelLibraryObjectSelector").append(buildSelector({
+                            id: `btnLibraryEnvelope${i}`,
+                            index: i,
+                            icon: "envelope",
+                            name: envelope.name
+                        }));
                         $(`#btnLibraryEnvelope${i}`).on("click", async function(){
                             bank.envelopes.push(envelope.copy());
                             await loadBank();
@@ -261,7 +282,6 @@
         }
 
         async function newEmptyBank(){
-            console.log("newemptybank");
             // Check for duplicates
             var counter = 0;
             var fileName = "";
@@ -314,15 +334,14 @@
             $("#panelBankView, #panelInstrumentView, #panelDrumView, #panelEnvelopeView").addClass("d-none");
         }
 
-        function buildSelector(id, index, icon, name){
-            return `<div class="btn-file row g-0" id="${id}">
-                        <span class="col-auto px-2 opacity-25 border-start"><i class="fa-solid fa-${icon}"></i></span>
-                        <span class="col-auto opacity-50" style="width: 20px">[${index}]</span>
-                        <span class="col ms-3">${name}</span>
+        //function buildSelector(id, index, icon, name, append = ""){
+        function buildSelector(options){
+            return `<div class="btn-file row align-items-center g-0 ${options.class ?? ""}" id="${options.id}">
+                        <span class="col-auto px-2 opacity-25 border-start"><i class="fa-solid fa-${options.icon}"></i></span>
+                        <span class="col-auto opacity-50" style="width: 20px">[${options.index}]</span>
+                        <span class="col ms-3">${options.name}</span>
+                        ${options.append ?? ""}
                     </div>`;
-        }
-        function buildTunedSample(){
-
         }
 
         async function loadBank(){
@@ -339,7 +358,15 @@
             // Load the instruments for the sidebar
             $("#collapseInstruments").empty();
             bank.instruments.forEach((inst, i) => {
-                $(`#collapseInstruments`).append(buildSelector(`btnInstrument${i}`, i, "guitar", inst.name));
+                const isUnused = bank.isUnused(inst);
+                $(`#collapseInstruments`).append(buildSelector({
+                    id: `btnInstrument${i}`,
+                    index: i,
+                    icon: "guitar",
+                    name: inst.name,
+                    append: isUnused ? `<i class="fa-solid fa-minus col-auto me-2"></i>` : "",
+                    class: isUnused ? "text-danger" : ""
+                }));
                 $(`#btnInstrument${i}`).on("click", () => loadInstrumentView(inst._offset));
             });
 
@@ -347,14 +374,29 @@
             // No manual editing of books or loops >:I
             $("#collapseSamples").empty();
             bank.z64samples.forEach((sample, i) => {
-                $(`#collapseSamples`).append(buildSelector(`btnSample${i}`, i, "wave-square", sample.name));
-                // TODO: ... Do this when import custom samples is done
+                const isUnused = bank.isUnused(sample);
+                $(`#collapseSamples`).append(buildSelector({
+                    id: `btnSample${i}`,
+                    index: i,
+                    icon: "wave-square",
+                    name: sample.name,
+                    append: isUnused ? `<i class="fa-solid fa-minus col-auto me-2"></i>` : "",
+                    class: isUnused ? "text-danger" : ""
+                }));
             });
 
             // Load the envelopes
             $("#collapseEnvelopes").empty();
             bank.envelopes.forEach((env, i) => {
-                $(`#collapseEnvelopes`).append(buildSelector(`btnEnvelope${i}`, i, "envelope", env.name));
+                const isUnused = bank.isUnused(env);
+                $(`#collapseEnvelopes`).append(buildSelector({
+                    id: `btnEnvelope${i}`,
+                    index: i,
+                    icon: "envelope",
+                    name: env.name,
+                    append: isUnused ? `<i class="fa-solid fa-minus col-auto me-2"></i>` : "",
+                    class: isUnused ? "text-danger" : ""
+                }));
                 $(`#btnEnvelope${i}`).on("click", () => loadEnvelopeView(env._offset, true));
             });
 
@@ -513,11 +555,14 @@
         function loadDrumView(){
             hideAllViews();
             $("#panelDrumView").removeClass("d-none");
+            $("#panelDrumNoteEditor").addClass("d-none");
             $("#titleDrumName").text(bank.drumsName);
+            $("#txtDrumSize").val(bank.drums.length);
 
+            // TODO: IMPLEMENT DRUMS PROPERLY - SAVING CHANGES / CORRECT PREVIEW / EMPTY NOTES
             buildPiano("#pianoDrums", (midi) => {
                 var drum = "";
-                if(midi < 21 || midi > 21 + bank.drums.length) drum = "none";
+                if(midi < 21 || midi >= 21 + bank.drums.length) drum = "none";
                 return `data-zone=${drum}`;
 
             }, (key, midi, isPress) => {
@@ -526,6 +571,9 @@
                 const sample = bank.z64samples.find(s => s.offset == drum.sample.sample);
                 
                 if(isPress){
+                    currentDrumIndex = midi - 21;
+                    $("#panelDrumNoteEditor").removeClass("d-none");
+
                     $("#ddlDrumSample").val(drum.sample.sample);
                     $("#txtDrumTuning").val(drum.sample.tuning);
                     $("#txtDrumPan").val(drum.pan);
@@ -533,7 +581,7 @@
                     $("#ddlDrumEnvelope").val(drum.envelope);
                     loadEnvelopeView(drum.envelope);
 
-                    $("#titleDrumNote").text(`Drum note ${(midi - 21)}`)
+                    $("#titleDrumNote").text(`Drum note ${(currentDrumIndex)}`)
                     $(".key").removeClass("selected");
                     key.addClass("selected");
                 }
@@ -546,9 +594,6 @@
                     envelope: bank.envelopes.find(e => e._offset == drum.envelope),
                 };
             });
-
-            // Always show the first note
-            $("#pianoDrums .key[data-midi=21]").trigger("pointerdown");
         }
 
         // ============================
@@ -593,13 +638,16 @@
                     src.loopEnd = loop.end / 32000;
                 }
 
+                // Pan
+                const panner = new StereoPannerNode(audioContext, { pan: Math.max(-1, ((data.pan ?? 64) - 64) / 63) });
+
                 // TODO: ENVELOPES
                 const currentTime = audioContext.currentTime;
                 const gain = audioContext.createGain();
                 const endsAt = scheduleEnvelope(gain.gain, currentTime, data.envelope);
                 
                 // Start and register this voice
-                src.connect(gain).connect(audioContext.destination);
+                src.connect(panner).connect(gain).connect(audioContext.destination);
                 src.start(currentTime);
                 if(endsAt !== null) src.stop(endsAt + 0.005);
                 src.onended = () => { if (voices.get(midi)?.src === src) voices.delete(midi); };
@@ -711,7 +759,7 @@
             }
         });
         async function loadEnvelopeView(offset, standalone = false){
-            console.log("LOADING ENVELOPE " + offset);
+            //console.log("LOADING ENVELOPE " + offset);
             const envelope = bank.envelopes.find(e => e._offset == offset);
             if(standalone) hideAllViews();
             $("#btnEnvelopeBackToMain, #hrEnvelopeViewBottom").toggleClass("d-none", !standalone);
@@ -839,6 +887,29 @@
                 else return;
 
                 loadInstrumentView(currentInstrumentOffset);
+            });
+
+            // Drum
+            $("#txtDrumSize").on("change", function(){
+                if(bank.drums.length > this.value) bank.drums.length = this.value;
+                else while (bank.drums.length < this.value) {
+                    bank.drums.push(Drum.empty(bank));
+                }
+                loadDrumView();
+            });
+            $("#panelDrumNoteEditor").find("input, select").on("change", function(){
+                const drum = bank.drums[currentDrumIndex];
+                const val = Number(this.value);
+                if(!drum) return;
+
+                if(this.id == "ddlDrumSample") drum.sample.sample = this.value;
+                else if(this.id == "txtDrumTuning") drum.sample.tuning = val;
+                else if(this.id == "txtDrumPan") drum.pan = val;
+                else if(this.id == "txtDrumReleaseRate") drum.releaseRate = val;
+                else if(this.id == "ddlDrumEnvelope") {
+                    drum.envelope = this.value;
+                    loadEnvelopeView(drum.envelope);
+                }
             });
         });
     </script>
@@ -1015,6 +1086,7 @@
                 <!----------------------------------- DRUMS VIEW ----------------------------------->
 
                 <div id="panelDrumView" class="p-3 d-none">
+
                     <div class="row align-items-center g-2">
                         <i class="btnBackToMain col-auto icon-button fa-lg fa-solid fa-arrow-left"></i>
                         <h5 class="col-auto mb-0 opacity-25">Drums:</h5>
@@ -1022,7 +1094,16 @@
                     </div>
                     <hr>
 
-                    <div class="card border-success-subtle bg-success-subtle p-3 mb-3">
+                    <div class="form-group mb-3">
+                        <label>Drums size:</label>
+                        <input id="txtDrumSize" type="number" class="form-control" />
+                    </div>
+
+                    <div class="mb-3">
+                        <div id="pianoDrums" class="piano"></div>
+                    </div>
+
+                    <div id="panelDrumNoteEditor" class="card border-success-subtle bg-success-subtle p-3 mb-3">
                         <h5 id="titleDrumNote" class="text-center">Drum note 0</h5>
                         <div class="row g-2">
                             <div class="col-4 mb-3">
@@ -1052,9 +1133,7 @@
                         </div>
                     </div>
 
-                    <div class="mb-3">
-                        <div id="pianoDrums" class="piano"></div>
-                    </div>
+                    
                 </div>
 
 

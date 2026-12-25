@@ -1,5 +1,6 @@
 import { alignTo16, Drum, Envelope, Instrument, TUNED_SAMPLE } from "./romtypes.js";
 import { Z64Sample } from "./z64sample.js";
+import { BasicSoundBank, BasicSample, BasicInstrument, BasicPreset, GeneratorTypes, SampleTypes } from "https://esm.sh/spessasynth_core@4.4.16";
 
 export class Z64Bank {
     instrumentSlots = [];
@@ -134,11 +135,30 @@ export class Z64Bank {
 
     // Separates z64samples into sample + book + loop for .zbank writing
     unpackZ64Samples(){
+        this.sampleBankId1 = 0xFF;
+        this.sampleBankId2 = 0xFF;
         this.samples = [];
         this.books = [];
         this.loops = [];
+
         for(const z64Sample of this.z64samples){
-            this.samples.push(z64Sample.sample);
+            // Never access samplebank 0 directly, always through it's alias
+            // Accessing directly seems to load the entire thing to RAM instead of just streaming from the cart (need to confirm tho)
+            const sampleBankId = z64Sample.sampleBankId == 0 ? 1 : z64Sample.sampleBankId;
+            const sample = z64Sample.sample;
+            
+            // Register the sample banks on the header
+            if(this.sampleBankId1 == 0xFF){
+                this.sampleBankId1 = sampleBankId;
+
+            } else if(this.sampleBankId2 == 0xFF && this.sampleBankId1 != sampleBankId){
+                this.sampleBankId2 = sampleBankId;
+            }
+            
+            // Define the if this sample should use sample bank 1 or 2
+            sample.header.medium = this.sampleBankId1 == sampleBankId ? 0 : 1;
+
+            this.samples.push(sample);
             this.books.push(z64Sample.book);
             this.loops.push(z64Sample.loop);
         }
@@ -149,24 +169,28 @@ export class Z64Bank {
         
     }
 
-    writeBankMeta(){
-        var out = new Uint8Array(8);
-        var data = new DataView(out.buffer, out.byteOffset, out.byteLength);
-        data.setUint8(0, this.medium);
-        data.setUint8(1, this.cachePolicy);
-        data.setUint8(2, this.sampleBankId1); // <--- SOLVE THESE FROM THE SAMPLES !!!
-        data.setUint8(3, this.sampleBankId2);
-        data.setUint8(4, this.instrumentSlots.length);
-        data.setUint8(5, this.drums.length);
-        data.setUint16(6, this.sfx.length);
-        return out;
-    }   
 
-    writeZBank(){
+    // TODO: SHOULD COPY THE BANK BEFORE ANY EXPORT, SO THIS DOESN'T MESS UP THE BANK MAKER !!!
+    writeBankMeta(){
         // Prepare the bank for export
         this.optimize();
         this.unpackZ64Samples();
 
+        var out = new Uint8Array(8);
+        var data = new DataView(out.buffer, out.byteOffset, out.byteLength);
+        data.setUint8(0, /*this.medium*/ 2); // 2 = load from cart, 3 = load from disc drive
+        data.setUint8(1, /*this.cachePolicy*/ 2); // 0 = permanent, 1 = persistent, 2 = temporary, 3-4 = either
+        data.setUint8(2, this.sampleBankId1);
+        data.setUint8(3, this.sampleBankId2);
+        data.setUint8(4, this.instrumentSlots.length);
+        data.setUint8(5, this.drums.length);
+        data.setUint16(6, this.sfx.length);
+
+        console.log(this.sampleBankId1 + " - " + this.sampleBankId2)
+        return out;
+    }
+
+    writeZBank(){
         // First, we calculate their sizes, so we can resolve their offsets properly
         var drumListOffset = alignTo16(4 + 4 + (this.instrumentSlots.length * 4));
         var instrumentsOffset = alignTo16(drumListOffset + (this.drums.length * 4));
@@ -293,6 +317,131 @@ export class Z64Bank {
         // None, we'll not implement it right now... Don't even know if it's safe to do so
         
         return out;
+    }
+
+
+    // Imitate the decay table that exists in the vanilla engine for accuracy
+    // https://github.com/zeldaret/oot/blob/main/src/audio/internal/heap.c#L34
+    static calculateRelease(releaseRate){
+        if(releaseRate >= 255) return 0.25;
+        else if(releaseRate == 254) return 0.33;
+        else if(releaseRate == 253) return 0.5;
+        else if(releaseRate == 252) return 0.66;
+        else if(releaseRate == 251) return 0.75;
+        else if(releaseRate >= 128) return 251 - releaseRate;
+        else if(releaseRate >= 16) return 4 * (143 - releaseRate);
+        else if(releaseRate >= 1) return 60 * (23 - releaseRate);
+        else return 0;
+    }
+
+
+    createSF2Zone(sf2Instrument, tunedSample, keyMin, keyMax, isDrum = false){
+        const z64Sample = this.z64samples.find(s => s.offset == tunedSample.sample);
+        const zone = sf2Instrument.createZone(this.sf2Samples[tunedSample.sample]);
+        zone.keyRange = { min: keyMin, max: keyMax};
+
+        // Generate the pitches
+        const rootExact = (isDrum ? keyMin : 60) - 12 * Math.log2(tunedSample.tuning);
+        const rootKey = Math.min(127, Math.max(0, Math.round(rootExact)));
+        const offset = rootKey - rootExact;
+        const coarse = Math.trunc(offset);
+        zone.setGenerator(GeneratorTypes.overridingRootKey, rootKey);
+        if(coarse) zone.setGenerator(GeneratorTypes.coarseTune, coarse);
+        zone.setGenerator(GeneratorTypes.fineTune, Math.round(offset - coarse));
+
+        // Set looping
+        if(z64Sample.loop.count != 0) zone.setGenerator(GeneratorTypes.sampleModes, 1);
+
+        return zone;
+    }
+
+    toTimecents(seconds){
+        return Math.max(-12000, Math.round(1200 * Math.log2(Math.max(seconds, 0.001))));
+    }
+
+    applyEnvelope(zone, envelopeOffset, releaseRate){
+        const envelope = this.envelopes.find(e => e._offset == envelopeOffset);
+
+        // Apply the release rate using the conversion table
+        const release = Z64Bank.calculateRelease(releaseRate);
+        zone.setGenerator(GeneratorTypes.releaseVolEnv, toTimecents(release));
+    }
+
+
+    writeSF2(){
+        const sf2 = new BasicSoundBank();
+        sf2.soundBankInfo.name = this.name;
+
+        // Register all samples first
+        this.sf2Samples = {};
+        this.z64samples.forEach((z64sample, i) => {
+            const pcm = z64sample.decodeVadpcm();
+            const loops = z64sample.loop && z64sample.loop.count != 0;
+            const sample = new BasicSample(z64sample.name, 32000, 60, 0, SampleTypes.monoSample,
+                loops ? z64sample.loop.start : 0,
+                loops ? z64sample.loop.end : pcm.length);
+            sample.setRawData(pcm);
+            sf2.addSamples(sample);
+            this.sf2Samples[z64sample.offset] = sample;
+        });
+
+        // Create the instruments
+        this.instrumentSlots.forEach((instrumentIndex, slot) => {
+            if(instrumentIndex == null) return;
+            const inst = this.instruments[instrumentIndex];
+
+            const sf2Inst = new BasicInstrument();
+            sf2Inst.name = inst.name;
+
+            // TODO: ADD AN EMPTY ZONE AT THE BEGINING !!!
+            // console.log(inst.normalRangeLo + " - " + inst.normalRangeHi);
+            if(inst.normalRangeLo > 0) this.createSF2Zone(sf2Inst, inst.lowPitchSample, 21, inst.normalRangeLo + 20);
+            this.createSF2Zone(sf2Inst, inst.normalPitchSample, inst.normalRangeLo + 21, Math.min(inst.normalRangeHi + 21, 127));
+            if(inst.normalRangeHi < 127) this.createSF2Zone(sf2Inst, inst.highPitchSample, inst.normalRangeHi + 22, 127);
+            // TODO: ADD AN EMPTY ZONE AT THE END WHEN THE TUNING BREAKS !!!
+            sf2.addInstruments(sf2Inst);
+
+            const preset = new BasicPreset(sf2);
+            preset.name = inst.name;
+            preset.program = slot;
+            preset.bankMSB = 0;
+            preset.createZone(sf2Inst);
+            sf2.addPresets(preset);
+        });
+
+        // Create the drumkit
+        if(this.drums.length > 0){
+            const drumKit = new BasicInstrument();
+            drumKit.name = "Drum Kit";
+
+            // Add each drum as a separate zone with a single note
+            this.drums.forEach((drum, i) => {
+                if(!drum) return;
+                const key = 21 + i;
+                const zone = this.createSF2Zone(drumKit, drum.sample, key, key, true);
+                zone.setGenerator(GeneratorTypes.pan, Math.round((drum.pan - 64) / 64 * 500));
+            });
+            sf2.addInstruments(drumKit);
+
+            // Add GMGS drum for DAWs
+            const gmgsPreset = new BasicPreset(sf2);
+            gmgsPreset.name = "Drum Kit";
+            gmgsPreset.program = 0;
+            gmgsPreset.isGMGSDrum = true;
+            gmgsPreset.createZone(drumKit);
+
+            // Also add it as instrument 127, for utility purposes
+            const seq64Preset = new BasicPreset(sf2);
+            seq64Preset.name = "Drum Kit (127)";
+            seq64Preset.program = 127;
+            seq64Preset.bankMSB = 0;
+            seq64Preset.createZone(drumKit);
+
+            sf2.addPresets(gmgsPreset, seq64Preset);
+        }
+
+        sf2.flush();
+        return sf2.writeSF2();
     }
 
     get name(){

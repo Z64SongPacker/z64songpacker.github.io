@@ -268,17 +268,24 @@
                     </div>
                 `);
                 $(`#btnFileEdit${i}`).on("click", async () => {
-                    const file = await handle.getFile();
-                    const text = await file.text();
-                    
-                    bankFileHandle = handle;
-                    bank = Z64Bank.fromJSON(JSON.parse(text));
-                    bank.displayName = handle.name.replace(".z64bank", "");
-                    await loadBank();
+                    await loadBankFromFile(handle);
                 });
                 $(`#btnFileDownload${i}`).on("click", downloadBank);
                 i++;
             }
+        }
+
+        async function loadBankFromFile(handle = null){
+            if(handle) bankFileHandle = handle;
+            if(!bankFileHandle){
+                errorToast("Can't reload without a file already opened!");
+                return;
+            }
+            const file = await bankFileHandle.getFile();
+            const text = await file.text();
+            bank = Z64Bank.fromJSON(JSON.parse(text));
+            bank.displayName = bankFileHandle.name.replace(".z64bank", "");
+            await loadBank();
         }
 
         async function newEmptyBank(){
@@ -307,14 +314,6 @@
             await loadFileSystemView();
         }
 
-        async function downloadBank(){
-            const json = JSON.stringify(bank, null, 2)/*.replace(/\[\s*([\d.,\s+-eE]+?)\s*\]/g, (match, innerContent) => {
-                const singleLine = innerContent.split(',').map(num => num.trim()).join(', ');
-                return `[${singleLine}]`;
-            })*/;
-            saveAs(new Blob([json], { type: 'application/json' }), `${bank.name}.z64bank`);
-        }
-
         async function saveBank(){
             if(bank == null || bankFileHandle == null){
                 errorToast("No bank found to save!");
@@ -328,12 +327,26 @@
             toast(`Changes saved to file ${bankFileHandle.name}!`);
         }
 
+        async function downloadBank(){
+            await saveBank();
+            const json = JSON.stringify(bank, null, 2);
+            saveAs(new Blob([json], { type: 'application/json' }), `${bank.name}.z64bank`);
+        }
+
+        async function downloadSF2(){
+            await saveBank();
+            const outSF2 = bank.writeSF2();
+            saveAs(new Blob([outSF2], { type: "application/octet-stream" }), `${bank.name}.sf2`);
+            await loadBankFromFile();
+        }
+
         async function exportBank(){
+            await saveBank();
             var outBankMeta = bank.writeBankMeta();
             var outZBank = bank.writeZBank();
-            
             saveAs(new Blob([outBankMeta], { type: "application/octet-stream" }), `${bank.name}.bankmeta`);
             saveAs(new Blob([outZBank], { type: "application/octet-stream" }), `${bank.name}.zbank`);
+            await loadBankFromFile();
         }
 
         // ==========================
@@ -341,9 +354,6 @@
         function hideAllViews(){
             $("#panelBankView, #panelInstrumentView, #panelDrumView, #panelEnvelopeView").addClass("d-none");
         }
-
-        // TODO: IMPLEMENT DELETION OF BANK ELEMENTS
-        // DO FULL EXPORT (omiting unused elements!)
 
         function buildSelector(options){
             return `<div class="btn-file row align-items-center g-0 ${options.class ?? ""}" id="${options.id}">
@@ -539,6 +549,7 @@
             $("#txtInstrumentReleaseRate").val(instrument.releaseRate);
             $("#ddlInstrumentEnvelope").val(instrument.envelope);
             loadEnvelopeView(instrument.envelope);
+            loadSidePanel();
         
             // buildInstrumentPiano(instrument);
             buildPiano("#pianoInstrument", (midi) => {
@@ -572,6 +583,7 @@
             $("#panelDrumNoteEditor").addClass("d-none");
             $("#titleDrumName").text(bank.drumsName);
             $("#txtDrumSize").val(bank.drums.length);
+            loadSidePanel();
 
             // TODO: IMPLEMENT DRUMS PROPERLY - SAVING CHANGES / CORRECT PREVIEW / EMPTY NOTES
             buildPiano("#pianoDrums", (midi) => {
@@ -586,6 +598,7 @@
                 
                 if(isPress){
                     currentDrumIndex = midi - 21;
+                    console.log(drum);
                     $("#panelDrumNoteEditor").removeClass("d-none");
 
                     $("#ddlDrumSample").val(drum.sample.sample);
@@ -679,7 +692,7 @@
 
                 const currentTime = audioContext.currentTime;
                 const gain = v.gain.gain;
-                const decaySeconds = Math.max(0.005, gain.value * calculateDecay(data.releaseRate) / 60);
+                const decaySeconds = Math.max(0.005, gain.value * Z64Bank.calculateRelease(data.releaseRate) / 60);
 
                 gain.cancelScheduledValues(currentTime);
                 gain.setValueAtTime(gain.value, currentTime);
@@ -724,19 +737,7 @@
             return null;
         }
     
-        // Imitate the decay table that exists in the vanilla engine for accuracy
-        // https://github.com/zeldaret/oot/blob/main/src/audio/internal/heap.c#L34
-        function calculateDecay(releaseRate){
-            if(releaseRate >= 255) return 0.25;
-            else if(releaseRate == 254) return 0.33;
-            else if(releaseRate == 253) return 0.5;
-            else if(releaseRate == 252) return 0.66;
-            else if(releaseRate == 251) return 0.75;
-            else if(releaseRate >= 128) return 251 - releaseRate;
-            else if(releaseRate >= 16) return 4 * (143 - releaseRate);
-            else if(releaseRate >= 1) return 60 * (23 - releaseRate);
-            else return 0;
-        }
+        
 
         // =======================
 
@@ -780,6 +781,8 @@
             $("#hrEnvelopeViewTop").toggleClass("opacity-0", standalone)
             $("#panelEnvelopeView").removeClass("d-none");
             $("#titleEnvelopeName").text(envelope.name);
+
+            console.log(envelope.toADSREnvelope());
 
             var currentDelay = 0;
             const data = chart.data.datasets[0].data;
@@ -865,6 +868,7 @@
             $("#btnBankEditorBack").on("click", loadFileSystemView);
             $("#btnBankSave").on("click", saveBank);
             $("#btnBankDownload").on("click", downloadBank);
+            $("#btnSF2Download").on("click", downloadSF2);
             $("#btnBankExport").on("click", exportBank);
 
             // Sidebar
@@ -926,6 +930,8 @@
                     drum.envelope = this.value;
                     loadEnvelopeView(drum.envelope);
                 }
+                
+                loadSidePanel();
             });
         });
     </script>
@@ -946,6 +952,7 @@
                         <i class="icon-button fa-solid fa-download" data-bs-toggle="dropdown"></i>
                         <ul class="dropdown-menu">
                             <li><a id="btnBankDownload" class="dropdown-item" href="#">Download .z64bank</a></li>
+                            <li><a id="btnSF2Download" class="dropdown-item" href="#">Download .sf2</a></li>
                             <li><a id="btnBankExport" class="dropdown-item" href="#">Download .zbank + .bankmeta</a></li>
                         </ul>
                     </div>
@@ -999,6 +1006,17 @@
                     </div>
                     
                     <hr>
+
+                    <!--<div class="row g-2">
+                        <div class="form-group col-6 mb-3">
+                            <label>Sample bank ID 1:</label>
+                            <select id="ddlSampleBankId1" class="form-control"></select>
+                        </div>
+                        <div class="form-group col-6 mb-3">
+                            <label>Sample bank ID 2:</label>
+                            <select id="ddlSampleBankId2" class="form-control"></select>
+                        </div>
+                    </div>-->
 
                     <h5>Instrument slots:</h5>
                     <div class="card bg-body-secondary py-2">

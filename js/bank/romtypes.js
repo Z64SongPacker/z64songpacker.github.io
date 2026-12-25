@@ -158,7 +158,7 @@ export class Drum extends RomType{
         const drum = Object.create(this.prototype);
         drum.releaseRate = 240;
         drum.pan = 64;
-        drum.sample = TUNED_SAMPLE;
+        drum.sample = new TunedSample();
         drum.sample.sample = bank.z64samples[0].offset ?? null;
         drum.sample.tuning = 1;
         drum.envelope = bank.envelopes[0]._offset ?? null; // <-- ADD IF DOESN'T EXIST?
@@ -193,9 +193,21 @@ export class EnvelopePoint{
     static HANG = -1;
     static GOTO = -2;
     static RESTART = -3;
+    
     constructor(delay, arg){
         this.delay = delay;
         this.arg = arg;
+    }
+
+    // audioseq range = [0 - 32767] ---> ADSR range = [0 - 1]
+    get amplitude(){
+        return (this.arg / 32767) ** 2;
+    }
+
+    // ntsc ticks ---> seconds
+    get time(){
+        const TICK = 176 / 32000;
+        return Math.max(1, Math.floor(this.delay * 0.75)) * TICK;
     }
 }
 export class Envelope extends RomType{
@@ -225,6 +237,49 @@ export class Envelope extends RomType{
     }
     get name(){
         return this.displayName || `Envelope ${this._offset}`;
+    }
+
+    // This is just an approximation; audioseq envelopes give MUCH more liberties on how to modify the sound
+    // We just extract what's more similar to map to a traditional ADSR envelope
+    toADSREnvelope(){
+        const peak = Math.max(...this.points.map(e => e.amplitude)); // PEAK: Max level (in percent)
+        const sustain = this.points[this.points.length - 2].amplitude; // SUSTAIN: Level (in percent) of the last point aka the looping part
+        const attackIndex = this.points.indexOf(peak);
+        const holdEndIndex = this.points.lastIndexOf(peak);
+
+        console.log(this.points.map(e => e.amplitude));
+
+        var delay = 0; // DELAY: Time (in seconds) to start the attack ramp
+        var attack = 0; // ATTACK: Time (in seconds) to reach peak level
+        var hold = 0; // HOLD: Time (in seconds) to maintain peak level
+        var decay = 0; // DECAY: Time (in seconds) to get to final sustain level
+
+        this.points.forEach((point, i) => {
+            if(point.delay < 0) return; // Ignore terminator
+            //console.log(point);
+            //console.log(point.amplitude + " - " + point.time);
+            if(i <= attackIndex) attack += point.time; 
+            else if(i <= holdEndIndex) hold += point.time; 
+            else decay += point.time; 
+        });
+
+        return{
+            delay: delay,
+            peak: peak,
+            attack: attack,
+            hold: hold,
+            decay: decay,
+            sustain: sustain,
+        }
+    }
+
+    static fromJSON(data){
+        const obj = Object.create(this.prototype);
+        for(const [key, value] of Object.entries(data)){
+            if(key == "points") obj.points = value.map(ep => new EnvelopePoint(ep.delay, ep.arg));
+            else obj[key] = value;
+        }
+        return obj;
     }
 }
 

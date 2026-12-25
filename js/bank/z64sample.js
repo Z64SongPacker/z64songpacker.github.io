@@ -126,8 +126,12 @@ export class Z64Sample {
         return Math.floor(out / 2048);
     }
 
+    get uniqueKey(){
+        return `${this.sampleBankId}-${this.sample.sampleAddr}`;
+    }
+
     get name(){
-        return this.displayName || `Sample ${this.sampleBankId}-${this.sample.sampleAddr}`;
+        return this.displayName || `Sample ${this.uniqueKey}`;
     }
 
     get offset(){

@@ -241,13 +241,14 @@ export class Envelope extends RomType{
 
     // This is just an approximation; audioseq envelopes give MUCH more liberties on how to modify the sound
     // We just extract what's more similar to map to a traditional ADSR envelope
+    static SECONDS_PER_FRAME = 1 / 60;
+    static SECONDS_PER_TICK = this.SECONDS_PER_FRAME / 3;
+
     toADSREnvelope(){
         const peak = Math.max(...this.points.map(e => e.amplitude)); // PEAK: Max level (in percent)
         const sustain = this.points[this.points.length - 2].amplitude; // SUSTAIN: Level (in percent) of the last point aka the looping part
         const attackIndex = this.points.indexOf(peak);
         const holdEndIndex = this.points.lastIndexOf(peak);
-
-        console.log(this.points.map(e => e.amplitude));
 
         var delay = 0; // DELAY: Time (in seconds) to start the attack ramp
         var attack = 0; // ATTACK: Time (in seconds) to reach peak level
@@ -256,8 +257,6 @@ export class Envelope extends RomType{
 
         this.points.forEach((point, i) => {
             if(point.delay < 0) return; // Ignore terminator
-            //console.log(point);
-            //console.log(point.amplitude + " - " + point.time);
             if(i <= attackIndex) attack += point.time; 
             else if(i <= holdEndIndex) hold += point.time; 
             else decay += point.time; 

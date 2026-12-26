@@ -32,7 +32,7 @@
         import * as bootstrap from "bootstrap";
         import { Z64Rom } from "./js/bank/z64rom.js";
         import { Z64Bank } from "./js/bank/z64bank.js";
-        import { EnvelopePoint, Drum } from "./js/bank/romtypes.js";
+        import { EnvelopePoint, Envelope, Drum } from "./js/bank/romtypes.js";
         const audioContext = new AudioContext();
         const voices = new Map();
 
@@ -112,8 +112,8 @@
             rom = ootRom;
 
             // Load main orchestra
-            //bank = rom.banks[3];
-            //await loadBank();
+            bank = rom.banks[0x00];
+            await loadBank();
             await loadLibrary();
 
             $("#loadingOverlay").addClass("d-none");
@@ -430,7 +430,7 @@
                         <div class="col">
                             <div class="row align-items-center">
                                 <label class="col-auto opacity-50">Sample:</label>
-                                <input type="text" class="form-control col" value="${sample.name || "None"}" disabled />
+                                <input type="text" class="form-control col" value="${sample?.name || "None"}" disabled />
                                 <input type="text" id="txtSfxSampleAddress${i}" class="d-none" value="${sample?.sampleAddr}" />
                             </div>
                         </div>
@@ -692,7 +692,7 @@
 
                 const currentTime = audioContext.currentTime;
                 const gain = v.gain.gain;
-                const decaySeconds = Math.max(0.005, gain.value * Z64Bank.calculateRelease(data.releaseRate) / 60);
+                const decaySeconds = Math.max(0.005, gain.value * Z64Bank.calculateRelease(data.releaseRate) * Envelope.SECONDS_PER_FRAME);
 
                 gain.cancelScheduledValues(currentTime);
                 gain.setValueAtTime(gain.value, currentTime);
@@ -703,7 +703,6 @@
 
 
         // ENVELOPE MATH
-        const TICK = 176 / 32000;
         const delayToTicks = delay => Math.max(1, Math.floor(delay * 0.75));
         const argToAmplitude = arg => (arg / 32767) ** 2;
 
@@ -716,7 +715,7 @@
             while (t - currentTime < maxSeconds && guard++ < 10000) {
                 const p = envelope.points[i];
                 if (p.delay > 0) {
-                    t += delayToTicks(p.delay) * TICK;
+                    t += delayToTicks(p.delay) * Envelope.SECONDS_PER_TICK;
                     gain.linearRampToValueAtTime(argToAmplitude(p.arg), t);
                     i++;
 
@@ -731,7 +730,8 @@
                     i = p.arg;
 
                 } else if (p.delay == EnvelopePoint.RESTART) {
-                    t += TICK; i = 0;
+                    t += Envelope.SECONDS_PER_TICK;
+                    i = 0;
                 }
             }
             return null;
@@ -745,11 +745,18 @@
         const chart = new Chart(envelopeChart, {
             type: 'line',
             data: {
-                datasets: [{
-                    label: "Amplitude over time",
-                    data: [],
-                    borderWidth: 1
-                }]
+                datasets: [
+                    {
+                        label: "N64 amplitude over time",
+                        data: [],
+                        borderWidth: 1
+                    },
+                    {
+                        label: "SF2 approximation",
+                        data: [],
+                        borderWidth: 1
+                    }
+                ],
             },
             options: {
                 animation: false,
@@ -782,8 +789,6 @@
             $("#panelEnvelopeView").removeClass("d-none");
             $("#titleEnvelopeName").text(envelope.name);
 
-            console.log(envelope.toADSREnvelope());
-
             var currentDelay = 0;
             const data = chart.data.datasets[0].data;
             chart.data.labels = [];
@@ -809,7 +814,7 @@
                     chart.data.labels.push(`Point ${i}`);
                     const amplitude = argToAmplitude(point.arg) * 100;
                     const ticks = delayToTicks(currentDelay);
-                    const time = ticks * TICK;
+                    const time = ticks * Envelope.SECONDS_PER_TICK;
                     data.push({x: time, y: amplitude});
                     
                     $(`#txtEnvelopeTime${i}`).on("change", function(){
@@ -835,6 +840,16 @@
                     // TODO: IMPLEMENT GOTO TERMINATOR !
                 }
             });
+
+            // Set the sf2 approximation
+            const adsr = envelope.toADSREnvelope();
+            console.log(adsr);
+            const adsrData = chart.data.datasets[1].data;
+            adsrData.length = 0;
+            adsrData.push({x: adsr.delay, y: 0});
+            adsrData.push({x: adsr.attack, y: adsr.peak * 100});
+            adsrData.push({x: adsr.hold, y: adsr.peak * 100});
+            adsrData.push({x: adsr.decay, y: adsr.sustain * 100});
 
             chart.update();
 
@@ -879,7 +894,10 @@
             $("#btnAddNewEnvelope").on("click", () => openLibrary("envelope"));
 
             // Store ROMs on OPFS so the user doesn't need to re-add it every time
-            $("#filerom").on("change", saveRom);
+            $("#btnLoadROM").on("click", function(){
+                $("#fileLoadROM")[0].click();
+            });
+            $("#fileLoadROM").on("change", saveRom);
             $(".btnBackToMain").on("click", loadBank);
             
             // Header
@@ -1229,6 +1247,7 @@
             <button type="button" class="btn btn-outline-secondary col-auto" id="btnLoadROM" >
                 <i class="fa-regular fa-add me-2"></i>Load ROM
             </button>
+            <input type="file" class="d-none" id="fileLoadROM">
 
             <div id="panelFiles" class="row">
 

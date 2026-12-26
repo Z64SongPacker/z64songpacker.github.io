@@ -320,7 +320,7 @@ export class Z64Bank {
     }
 
 
-    // Imitate the decay table that exists in the vanilla engine for accuracy
+    // Imitate the decay table that exists in the vanilla engine for accuracy (in frames)
     // https://github.com/zeldaret/oot/blob/main/src/audio/internal/heap.c#L34
     static calculateRelease(releaseRate){
         if(releaseRate >= 255) return 0.25;
@@ -334,8 +334,11 @@ export class Z64Bank {
         else return 0;
     }
 
+    createSF2Zone(sf2Instrument, tunedSample, envelopeOffset, releaseRate, keyMin, keyMax, isDrum = false){
+        const toTimecents = s => Math.max(-12000, Math.round(1200 * Math.log2(Math.max(s, 0.001))));
+        const silenceDb = 96; // The standard sf2 decibels value for complete silence
+        const silenceTimeConstant = 3.2; // This is what I think is closest...? It will never be perfect tho
 
-    createSF2Zone(sf2Instrument, tunedSample, keyMin, keyMax, isDrum = false){
         const z64Sample = this.z64samples.find(s => s.offset == tunedSample.sample);
         const zone = sf2Instrument.createZone(this.sf2Samples[tunedSample.sample]);
         zone.keyRange = { min: keyMin, max: keyMax};
@@ -349,24 +352,40 @@ export class Z64Bank {
         if(coarse) zone.setGenerator(GeneratorTypes.coarseTune, coarse);
         zone.setGenerator(GeneratorTypes.fineTune, Math.round(offset - coarse));
 
+        // Apply the envelope
+        // TODO: IMPLEMENT WAVY ENVELOPES... maybe with LFO?
+        // TODO: CONSIDER ENVELOPES THAT DO NOT GO TO FULL VOLUME... maybe with initialAttenuation?
+        const envelope = this.envelopes.find(e => e._offset == envelopeOffset);
+        const adrs = envelope.toADSREnvelope();
+
+        // Set attack and hold
+        zone.setGenerator(GeneratorTypes.attackVolEnv, toTimecents(adrs.attack));
+        zone.setGenerator(GeneratorTypes.holdVolEnv, toTimecents(adrs.hold));
+
+        // The changes in volume are made in decibels, instead of direct amplitude
+        // Amplitude change is linear (n64), while dB is exponential (sf2), so we want to aproximate
+        if(adrs.sustain > 0.001){
+            // Turn amplitude drop into decibels
+            const dropInDecibels = 20 * Math.log10(adrs.peak / adrs.sustain);
+            zone.setGenerator(GeneratorTypes.sustainVolEnv, Math.round(Math.min(silenceDb, dropInDecibels) * 10));
+            zone.setGenerator(GeneratorTypes.decayVolEnv, toTimecents(adrs.decay * (silenceDb / dropInDecibels)));
+
+        } else{
+            zone.setGenerator(GeneratorTypes.sustainVolEnv, silenceDb * 10);
+            zone.setGenerator(GeneratorTypes.decayVolEnv, toTimecents(adrs.decay * silenceTimeConstant));
+        }
+        
+        // Apply release rate
+        const release = Z64Bank.calculateRelease(releaseRate) * Envelope.SECONDS_PER_FRAME;
+        zone.setGenerator(GeneratorTypes.releaseVolEnv, toTimecents(release * silenceTimeConstant));
+        console.log(Envelope.SECONDS_PER_FRAME);
+        console.log(releaseRate + " -> " + release + " -> " + toTimecents(release * silenceTimeConstant));
+
         // Set looping
         if(z64Sample.loop.count != 0) zone.setGenerator(GeneratorTypes.sampleModes, 1);
 
         return zone;
     }
-
-    toTimecents(seconds){
-        return Math.max(-12000, Math.round(1200 * Math.log2(Math.max(seconds, 0.001))));
-    }
-
-    applyEnvelope(zone, envelopeOffset, releaseRate){
-        const envelope = this.envelopes.find(e => e._offset == envelopeOffset);
-
-        // Apply the release rate using the conversion table
-        const release = Z64Bank.calculateRelease(releaseRate);
-        zone.setGenerator(GeneratorTypes.releaseVolEnv, toTimecents(release));
-    }
-
 
     writeSF2(){
         const sf2 = new BasicSoundBank();
@@ -395,9 +414,9 @@ export class Z64Bank {
 
             // TODO: ADD AN EMPTY ZONE AT THE BEGINING !!!
             // console.log(inst.normalRangeLo + " - " + inst.normalRangeHi);
-            if(inst.normalRangeLo > 0) this.createSF2Zone(sf2Inst, inst.lowPitchSample, 21, inst.normalRangeLo + 20);
-            this.createSF2Zone(sf2Inst, inst.normalPitchSample, inst.normalRangeLo + 21, Math.min(inst.normalRangeHi + 21, 127));
-            if(inst.normalRangeHi < 127) this.createSF2Zone(sf2Inst, inst.highPitchSample, inst.normalRangeHi + 22, 127);
+            if(inst.normalRangeLo > 0) this.createSF2Zone(sf2Inst, inst.lowPitchSample, inst.envelope, inst.releaseRate, 21, inst.normalRangeLo + 20);
+            this.createSF2Zone(sf2Inst, inst.normalPitchSample, inst.envelope, inst.releaseRate, inst.normalRangeLo + 21, Math.min(inst.normalRangeHi + 21, 127));
+            if(inst.normalRangeHi < 127) this.createSF2Zone(sf2Inst, inst.highPitchSample, inst.envelope, inst.releaseRate, inst.normalRangeHi + 22, 127);
             // TODO: ADD AN EMPTY ZONE AT THE END WHEN THE TUNING BREAKS !!!
             sf2.addInstruments(sf2Inst);
 
@@ -418,7 +437,7 @@ export class Z64Bank {
             this.drums.forEach((drum, i) => {
                 if(!drum) return;
                 const key = 21 + i;
-                const zone = this.createSF2Zone(drumKit, drum.sample, key, key, true);
+                const zone = this.createSF2Zone(drumKit, drum.sample, drum.envelope, drum.releaseRate, key, key, true);
                 zone.setGenerator(GeneratorTypes.pan, Math.round((drum.pan - 64) / 64 * 500));
             });
             sf2.addInstruments(drumKit);

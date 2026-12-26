@@ -38,7 +38,7 @@ export class Z64Sample {
         var state = new Int32Array(16);
         var inPos = 0;
         var nSamples = this.loop.end;
-        var frameSize = (this.sample.codec == 3) ? 5 : 9;
+        var frameSize = (this.sample.header.codec == 3) ? 5 : 9;
 
         var inputBuffer = Uint8Array.fromBase64(this.waveform);
         var outputBuffer = new Int16Array(Math.floor(inputBuffer.length / frameSize) * 16);
@@ -96,7 +96,7 @@ export class Z64Sample {
             ix[i] *= scale;
         }
 
-        var coefPage = coefTable[optimalp];
+        var coefPage = coefTable[optimalp];        
 
         // Matrix multiplication with FIR filter matrix associated with the book page, the matrix operates on
         // 8 samples simultaneously so this needs to be done twice for all 16 samples in the output frame.

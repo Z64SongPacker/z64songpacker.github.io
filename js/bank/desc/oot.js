@@ -26,63 +26,63 @@ export const OOT_DESC = {
                 12: "Normal Sliding",
                 13: "Sand Sliding",
                 14: "Stone Sliding",
-                15: "Slime Sliding",
+                15: "Slime Sliding (???) / (???)",
                 16: "Water Sliding",
                 17: "Grass Sliding",
                 18: "Deep Sliding",
                 19: "Large Splash",
                 20: "Bubbles",
-                21: "Boom Hit",
+                21: "Boom Hit (???) / Gunshot",
                 22: "Wood Creek",
-                23: "Slime Step Alt",
+                23: "Slime Step Alt (???)",
                 24: "Iron Boots",
-                25: "Stone Step Alt",
+                25: "Stone Step Alt (???)",
                 26: "Sword Clank 1/2",
-                27: "Quick Whish",
-                28: "Put Away",
-                29: "Take Out Sword",
-                30: "Slow Whish",
-                31: "Weird Whish",
+                27: "Sword Quick Whish",
+                28: "Sword Put Away",
+                29: "Sword Draw",
+                30: "Sword Slow Whish",
+                31: "Sword Weird Whish",
                 32: "Metal Hit",
-                33: "Pull Bow / No Arrows",
+                33: "Bow Pull / No Arrows",
                 34: "Chains Moving",
-                35: "Fire Burning",
+                35: "Bomb Fuse / Bombchu Running",
                 36: "Deep Hit",
                 37: "Slime Hit",
-                38: "Wood Flick",
+                38: "Arrow Wood Hit",
                 39: "Spin Woosh",
-                40: "Deep Slime",
-                41: "Whip Crack / Marimba",
+                40: "Deep Slime (???)",
+                41: "Whip Crack / Bottle Pop",
                 42: "Electric Aura",
                 43: "Sand Hit",
-                44: "Lens / Magic Whoosh",
+                44: "Lens / Magic Whoosh [TODO: BROKEN]",
                 45: "Door Open / Close",
-                46: "Crystal Pad / Charge",
+                46: "Crystal Pad / Charge (???)", // Naryu sounds?
                 47: "Volcanic Explosion",
                 48: "Horse Gallop",
                 49: "Horse Neigh / Snort",
-                50: "Stream / Waterfall",
+                50: "Water Stream / Waterfall",
                 51: "Ocarina",
-                52: "Ocarina Alt",
-                53: "Moving / Metal Shut",
+                52: "Ocarina (Alt)",
+                53: "Platform Moving / Metal Shut",
                 54: "Lava Moving",
                 55: "Lava Ambience",
                 56: "Drawbridge Moving",
-                57: "Cucoo / Frog",
-                58: "Slam",
-                59: "Wind",
+                57: "Cucoo Cluck / Frog",
+                58: "Slam (???)",
+                59: "Wind (???)", // Ambient wind? or propeller wind?
                 60: "Cucoo Call / Howling",
                 61: "Small Splash",
-                62: "Wood Hit / Xylo Hit",
-                63: "Sparkle Pad",
-                64: "Deep Hit Alt",
+                62: "Wood Hit / Xylo Hit (???) [TODO: BROKEN]",
+                63: "Sparkle Pad (???)",
+                64: "Deep Hit Alt (???)", // Platform settle?
                 65: "Door Creek 1/2",
                 66: "Cape Whoosh",
                 67: "Farore's Wind Pad",
-                68: "Fairy Dust Pad",
-                69: "Elec Charge / Pot",
+                68: "Fairy Dust",
+                69: "Elec Charge / Pot Breaking [TODO: BROKEN]",
                 70: "Dripping Water",
-                71: "Slimey Water",
+                71: "Slimy Water",
                 72: "Fire Crackling / Moo",
                 73: "Wind Burst / Thunder",
                 74: "Moving Machinery",
@@ -198,9 +198,9 @@ export const OOT_DESC = {
                 6: "Trombone",
                 7: "Tuba",
                 8: "Glockenspiel",
-                9: "Strings 1",
-                10: "Strings 2",
-                11: "Pizzicato",
+                9: "Strings",
+                10: "Strings",
+                11: "Strings Pizzicato",
                 12: "Piano",
                 13: "Harp",
                 14: "Marimba"
@@ -210,67 +210,71 @@ export const OOT_DESC = {
         0x04: {
             name: "Deku Tree",
             instruments: {
-                0: "Deku Tree Pad 1",
-                1: "Deku Tree Pad 2"
+                0: "Enigmatic",
+                1: "Enigmatic (Alt)"
             }
         },
         0x05: {
             name: "Hylian Troupe",
             instruments: {
-                0: "Koto",
+                0: "Dulcimer",
                 1: "Ocarina",
                 2: "Bassoon",
                 3: "Oboe",
-                4: "Pizz Strings"
-            }
+                4: "Strings Pizzicato"
+            },
+            drums: "Tambourine"
         },
         0x06: {
             name: "Title Screen",
             instruments: {
                 0: "Ocarina",
-                1: "Strings 1",
-                2: "Strings 2",
-                3: "Piano 1",
-                4: "Piano 2"
+                1: "Strings",
+                2: "Strings",
+                3: "Piano",
+                4: "Piano (Alt)"
             }
         },
         0x07: {
             name: "Jabu-Jabu's Belly",
             instruments: {
-                0: "Wind",
-                1: "Synth Strings",
-                2: "Creeking 1",
-                3: "Creeking 2"
-            }
+                0: "Cricket Choir",
+                1: "String Synth",
+                2: "Crunch Roar",
+                3: "Crunch Roar"
+            },
+            drums: "Trip Hopping"
         },
         0x08: {
             name: "Kakariko (Guitar)",
             instruments: {
                 0: "Harmonica",
-                1: "Guitar 1",
-                2: "Guitar 2",
+                1: "Nylon Guitar",
+                2: "Nylon Guitar",
                 3: "Ocarina",
                 4: "Glockenspiel",
-                5: "Accordion 1",
-                6: "Accordion 2"
-            }
+                5: "Accordion",
+                6: "Accordion"
+            },
+            drums: "Tambourine"
         },
         0x09: {
             name: "Harp, Strings",
             instruments: {
-                0: "Harp 1",
-                1: "Harp 2",
-                2: "Harp 3",
-                3: "Harp 4",
+                0: "Harp",
+                1: "Harp",
+                2: "Harp",
+                3: "Harp (Alt)",
                 4: "Strings",
                 5: "Ocarina",
-                6: "Choir",
-                7: "Choir",
+                6: "Male Choir",
+                7: "Male Choir",
                 8: "Glockenspiel",
-                9: "Strings 1",
-                10: "Strings 2",
-                11: "Pizz Strings"
-            }
+                9: "Strings",
+                10: "Strings",
+                11: "Strings Pizzicato"
+            },
+            drums: "Orchestra Kit"
         },
         10: {
             name: "Fire Temple",
@@ -278,36 +282,37 @@ export const OOT_DESC = {
                 0: "Chant 1 / 2",
                 1: "Chant 3",
                 2: "Chant 3",
-                3: "Kilimba",
+                3: "Bass Marimba",
                 4: "Wind",
-                5: "Bell"
-            }
+                5: "Metal Bell"
+            },
+            drums: "Lute Tambourine"
         },
         11: {
             name: "Dodongo's Cavern",
             instruments: {
-                0: "Wind/Roar",
-                1: "Wood Chime, Shine",
-                2: "Noise",
-                3: "Dodongo's Sound"
+                0: "Wind Roar",
+                1: "Shine / Lore Drone",
+                2: "Metal Grind",
+                3: "Spaceosphere"
             }
         },
         12: {
             name: "Forest Temple",
             instruments: {
                 0: "Voice Pad",
-                1: "Multipitch Flute",
-                2: "Famous Wood Chime"
+                1: "Flute Chant",
+                2: "Bamboo Chimes"
             }
         },
         13: {
             name: "Lon Lon Ranch",
             instruments: {
                 0: "Malon",
-                1: "Malon",
-                2: "Jazz Guitar",
-                3: "Jazz Guitar (high only)",
-                4: "Jazz Guitar (high only)",
+                1: "Malon (Alt)",
+                2: "Sustain Guitar",
+                3: "Sustain Guitar (Alt)",
+                4: "Sustain Guitar (Alt)",
                 5: "Strings",
                 6: "Strings",
                 7: "Fiddle",
@@ -319,16 +324,16 @@ export const OOT_DESC = {
             name: "Goron City",
             instruments: {
                 0: "Bent Drum",
-                1: "Conga Hit / Slap",
-                2: "Cuica Push / Pull",
-                3: "Kilimba",
-                4: "Kilimba"
+                1: "Conga",
+                2: "Cuica",
+                3: "Bass Marimba",
+                4: "Bass Marimba"
             }
         },
         15: {
             name: "Kokiri Forest",
             instruments: {
-                0: "Pan Flute",
+                0: "Piccolo",
                 1: "Oboe",
                 2: "Clarinet",
                 3: "Bassoon",
@@ -336,7 +341,7 @@ export const OOT_DESC = {
                 5: "Glockenspiel",
                 6: "Strings",
                 7: "Strings",
-                8: "Pizz Strings",
+                8: "Strings Pizzicato",
                 9: "Harpsichord",
                 10: "Harp",
                 11: "Marimba"
@@ -346,43 +351,45 @@ export const OOT_DESC = {
             name: "Spirit Temple",
             instruments: {
                 0: "Voice Pad",
-                1: "Synth Strings",
-                2: "Ethnic Flute",
-                3: "Conga Hit / Slap",
-                4: "Synth Strings",
-                5: "Ethnic Flute"
-            }
+                1: "String Synth",
+                2: "Duduk",
+                3: "Conga",
+                4: "String Synth",
+                5: "Duduk (Alt)"
+            },
+            drums: "Gong / Windchimes"
         },
         17: {
             name: "Horse Race",
             instruments: {
                 0: "Banjo",
-                1: "Banjo 2",
-                2: "Acoustic Bass",
+                1: "Banjo",
+                2: "Double Bass Pizzicato",
                 3: "Harmonica",
-                4: "Acoustic Guitar",
+                4: "Nylon Guitar",
                 5: "Fiddle",
-                6: "Fiddle 2"
+                6: "Fiddle"
             }
         },
         18: {
             name: "Warp Songs",
             instruments: {
                 0: "Harp",
-                1: "Harp 2",
+                1: "Harp",
                 2: "Strings",
                 3: "Ocarina",
                 4: "Glockenspiel",
                 5: "Strings",
-                6: "Strings 2",
-                7: "Pizz Strings"
-            }
+                6: "Strings",
+                7: "Strings Pizzicato"
+            },
+            drums: "Orchestra Kit"
         },
         19: {
             name: "Legend of Hyrule",
             instruments: {
-                0: "Choir",
-                1: "Choir 2",
+                0: "Female Choir",
+                1: "Female Choir",
                 2: "Harp",
                 3: "Glockenspiel"
             }
@@ -390,51 +397,54 @@ export const OOT_DESC = {
         20: {
            name: "Minigame Shop",
            instruments: {
-                0: "Pan Flute",
+                0: "Piccolo",
                 1: "Clarinet",
-                2: "Clarinet 2",
+                2: "Clarinet",
                 3: "Accordion",
                 4: "Glockenspiel"
-           } 
+           },
+           drums: "Orchestra Kit"
         },
         21: {
             name: "Zora's Domain",
             instruments: {
                 0: "Steel Drum",
                 1: "Voice Pad",
-                2: "Guitar"
-            }
+                2: "Nylon Guitar"
+            },
+            drums: "Conga / Shaker"
         },
         22: {
             name: "Shop Theme",
             instruments: {
-                0: "Guitar",
+                0: "Nylon Guitar",
                 1: "Accordion",
-                2: "Acoustic Bass",
+                2: "Double Bass Pizzicato",
                 3: "Trombone",
                 4: "Trumpet",
-                5: "Drum"
-            }
+                5: "Cowbell"
+            },
+            drums: "Conga / Shaker"
         },
         23: {
             name: "Ice Cavern",
             instruments: {
-                0: "Bell Pad 1",
-                1: "Bell Pad 2",
+                0: "Fantasia",
+                1: "Fantasia",
                 2: "Wind",
-                3: "Bell Pad 3"
+                3: "Fantasia (Alt)"
             }
         },
         24: {
             name: "Shadow Temple",
             instruments: {
-                0: "Drum",
-                1: "Wind",
-                2: "SFX",
+                0: "Djembe",
+                1: "Wind Roar",
+                2: "Shine / Lore Drone",
                 3: "Male Choir",
                 4: "Female Choir",
-                5: "Muslim Chant",
-                6: "SFX 2",
+                5: "Chant 3",
+                6: "Spaceosphere",
                 7: "Harpsichord"
             }
         },
@@ -442,126 +452,130 @@ export const OOT_DESC = {
             name: "Water Temple",
             instruments: {
                 0: "Piccolo",
-                1: "Wind Chimes",
-                2: "Bell Pad",
-                3: "Wood Chime",
+                1: "Gong / Windchimes",
+                2: "Fantasia",
+                3: "Bamboo Chime",
                 4: "Voice Pad",
-                5: "Koto"
+                5: "Dulcimer"
             }
         },
         26: {
             name: "Piano (Unused)",
             instruments: {
-                0: "Piano",
-                1: "Piano 2"
+                0: "Piano (Alt)",
+                1: "Piano (Alt)"
             }
         },
         27: {
             name: "Gerudo Valley",
             instruments: {
-                0: "Trombone 1",
-                1: "Trombone 2",
-                2: "Guitar",
-                3: "Guitar 2",
-                4: "Acoustic Bass",
-                5: "Guitar 3",
+                0: "Trumpet",
+                1: "Trombone",
+                2: "Nylon Guitar",
+                3: "Nylon Guitar",
+                4: "Double Bass Pizzicato",
+                5: "Nylon Guitar",
                 6: "Clap",
-                7: "Clap 2"
+                7: "Clap"
             }
         },
         28: {
             name: "Potion Shop",
             instruments: {
-                0: "Koto",
-                1: "Drum",
-                2: "Drum 2",
+                0: "Dulcimer",
+                1: "Djembe",
+                2: "Bent Drum",
                 3: "Gong / Windchimes"
             }
         },
         29: {
             name: "Koume & Kotake's Theme",
             instruments: {
-                0: "Koto",
-                1: "Drum",
+                0: "Dulcimer",
+                1: "Djembe",
                 2: "Piccolo",
-                3: "Flute 2",
+                3: "Piccolo",
                 4: "Strings",
-                5: "Strings 2"
-            }
+                5: "Strings"
+            },
+            drums: "Gong / Windchimes"
         },
         30: {
             name: "Ganondorf's Organ",
             instruments: {
-                0: "Organ Upper",
-                1: "Organ Lower",
-                2: "Organ Pedals",
+                0: "Organ",
+                1: "Organ",
+                2: "Organ",
                 3: "Horn"
             }
         },
         31: {
             name: "Inside Ganon's Castle",
             instruments: {
-                0: "Wind",
-                1: "SFX 1",
-                2: "Choir",
+                0: "Wind Roar",
+                1: "Shine / Lore Drone",
+                2: "Male Choir",
                 3: "Piano",
-                4: "Piano 2",
-                5: "SFX 2"
+                4: "Piano (Alt)",
+                5: "Spaceosphere"
             }
         },
         32: {
             name: "Battle 2",
             instruments: {
                 0: "Piccolo",
-                1: "Choir",
-                2: "Choir 2",
+                1: "Female Choir",
+                2: "Male Choir",
                 3: "Horn",
                 4: "Trumpet",
                 5: "Trombone",
                 6: "Tuba",
-                7: "Strings 1",
-                8: "Strings 2",
+                7: "Strings",
+                8: "Strings",
                 9: "Piano",
                 10: "Marimba"
-            }
+            },
+            drums: "Orchestra Kit"
         },
         33: {
             name: "Ending Orchestra 1",
             instruments: {
-                0: "Malon 1",
-                1: "Malon 2",
+                0: "Malon",
+                1: "Malon (Alt)",
                 2: "Clarinet",
                 3: "Horn",
                 4: "Oboe",
                 5: "Harp",
-                6: "Violin",
+                6: "Fiddle",
                 7: "Glockenspiel",
-                8: "Strings 1",
-                9: "Strings 2",
+                8: "Strings",
+                9: "Strings",
                 10: "Bell",
                 11: "Harp",
-                12: "Choir"
-            }
+                12: "Female Choir"
+            },
+            drums: "Orchestra Kit"
         },
         34: {
             name: "Ending Orchestra 2",
             instruments: {
-                0: "Koto",
+                0: "Dulcimer",
                 1: "Ocarina",
                 2: "Bassoon",
                 3: "Oboe",
-                4: "Choir 1",
+                4: "Female Choir",
                 5: "Tambourine",
                 6: "Harp",
                 7: "Glockenspiel",
                 8: "Malon",
-                9: "Strings 1",
-                10: "Strings 2",
-                11: "Pizz Strings",
+                9: "Strings",
+                10: "Strings",
+                11: "Strings Pizzicato",
                 12: "Horn",
-                13: "Choir 2",
+                13: "Male Choir",
                 14: "Cuica"
-            }
+            },
+            drums: "Orchestra Kit"
         },
         35: {
             name: "Fanfare Orchestra",
@@ -570,8 +584,8 @@ export const OOT_DESC = {
                 1: "Trombone",
                 2: "Tuba",
                 3: "Glockenspiel",
-                4: "Strings 1",
-                5: "Strings 2",
+                4: "Strings",
+                5: "Strings",
                 6: "Harp"
             }
         },
@@ -580,16 +594,19 @@ export const OOT_DESC = {
             instruments: {
                 0: "Oboe",
                 1: "Bassoon",
-                2: "Strings 1",
-                3: "Strings 2"
+                2: "Strings",
+                3: "Strings",
+                4: "Strings Pizzicato",
+                5: "Harp"
             }
         },
-        37: {
+        /*37: {
             name: "??? (Last)",
             instruments: {
-
+                0: "Bird Chirp",
+                1: "Bird Chirp"
             }
-        }
+        }*/
     },
 
     sampleBanks: {
@@ -614,84 +631,84 @@ export const OOT_DESC = {
                 115872: "",
                 163232: "",
                 210944: "",
-                234480: "",
+                234480: "Cucco Call",
                 250000: "",
-                254816: "",
-                257248: "",
-                259952: "",
-                262144: "",
-                264864: "",
-                267504: "",
-                268832: "",
-                269520: "",
-                276896: "",
-                288784: "",
-                297024: "",
-                304400: "",
-                304800: "",
-                325520: "",
-                340496: "",
-                351136: "",
-                359696: "",
-                374160: "",
-                379808: "",
-                393792: "",
+                254816: "Normal Step",
+                257248: "Sand Step",
+                259952: "Stone Step",
+                262144: "Slime Step",
+                264864: "Water Step",
+                267504: "Grass Step",
+                268832: "Deep Step",
+                269520: "Bush",
+                276896: "Sword Charge",
+                288784: "Loud Rustling",
+                297024: "Dirt Smash",
+                304400: "Wood Step",
+                304800: "Normal Sliding",
+                325520: "Sand Sliding",
+                340496: "Stone Sliding",
+                351136: "Water Sliding",
+                359696: "Grass Sliding",
+                374160: "Deep Sliding",
+                379808: "Large Splash",
+                393792: "Bubbles",
                 400272: "",
-                406352: "",
+                406352: "Wood Creek",
                 408432: "",
-                411136: "",
+                411136: "Iron Boots",
                 413552: "",
                 415104: "",
-                425888: "",
-                429248: "",
-                430384: "",
-                434240: "",
-                440832: "",
-                443328: "",
-                447920: "",
-                466032: "",
-                471712: "",
-                477072: "",
-                487440: "",
-                490400: "",
-                503760: "",
-                512656: "",
+                425888: "Sword Clank 1",
+                429248: "Sword Quick Whish", // Idle sword animation probably
+                430384: "Sword Put Away",
+                434240: "Sword Draw",
+                440832: "Sword Slow Whish",
+                443328: "Sword Weird Whish",
+                447920: "Bow Pull",
+                466032: "Metal Hit",
+                471712: "Chains Moving",
+                477072: "Bomb Fuse",
+                487440: "Deep Hit", // Arrow Hit?
+                490400: "Slime Hit", // Arrow Hit?
+                503760: "Arrow Wood Hit",
+                512656: "Spin Woosh", // Exactly what is this?
                 521200: "",
-                523408: "",
-                527872: "",
-                532480: "",
-                536272: "",
-                541568: "",
-                553008: "",
-                554048: "",
-                558624: "",
+                523408: "Whip Crack",
+                527872: "Electric Aura", // Beamos attack?
+                532480: "Sand Hit", // Arrow hit?
+                536272: "Sword Clank 2",
+                541568: "Lens of Truth", // Activation or deactivation?
+                553008: "Bottle Pop",
+                554048: "Bow No Arrows",
+                558624: "Bombchu Running",
                 559696: "",
-                566448: "",
-                581984: "",
-                587504: "",
-                605616: "",
-                609040: "",
-                625408: "",
-                644592: "",
-                655968: "",
-                660640: "",
-                664976: "",
-                696048: "",
-                702944: "",
+                566448: "Door Open",
+                581984: "Door Close",
+                587504: "Volcanic Explosion",
+                605616: "Horse Gallop",
+                609040: "Horse Neigh",
+                625408: "Water Stream",
+                644592: "Waterfall",
+                655968: "Platform Moving",
+                660640: "Lava Moving",
+                664976: "Lava Ambience",
+                696048: "Drawbridge Moving",
+                702944: "Cucoo Cluck",
                 711584: "",
-                716960: "",
-                723296: "",
+                716960: "Horse Snort",
+                723296: "Small Splash",
                 734720: "",
                 736016: "",
                 740240: "",
-                744064: "",
-                755344: "",
-                762064: "",
-                768768: "",
-                803504: "",
-                807232: "",
-                821440: "",
-                831328: "",
+                744064: "Door Creek 1",
+                755344: "Door Creek 2 (Loop)",
+                762064: "Cape Whoosh",
+                768768: "Farore's Wind Pad",
+                803504: "Fairy Dust",
+                807232: "Dripping Water", // <-- MORPHA ?
+                821440: "Slimy Water", // <-- MORPHA ?
+                831328: "Fire Crackling",
                 857840: "",
                 860432: "",
                 867776: "",
@@ -700,21 +717,21 @@ export const OOT_DESC = {
                 918000: "",
                 926992: "",
                 935072: "",
-                936704: "",
-                940912: "",
-                960352: "",
+                936704: "Gunshot",
+                940912: "Howling",
+                960352: "Frog",
                 962496: "",
-                964016: "",
-                970560: "",
+                964016: "Metal Shut",
+                970560: "Moo",
                 977792: "",
                 995296: "",
                 1004368: "",
                 1006224: "",
                 1012384: "",
-                1027392: "",
-                1040320: "",
+                1027392: "Ocarina",
+                1040320: "Accordion",
                 1058544: "Harp High",
-                1076256: "",
+                1076256: "Malon",
                 1083024: "Piccolo",
                 1101088: "",
                 1110000: "",
@@ -856,7 +873,7 @@ export const OOT_DESC = {
                 2143616: "",
                 2145696: "",
                 2148832: "",
-                2154096: "",
+                2154096: "Pot Breaking",
                 2159680: "",
                 2168224: "",
                 2170944: "",
@@ -946,20 +963,20 @@ export const OOT_DESC = {
                 2701552: "",
                 2733184: "",
                 2747168: "",
-                2752048: "",
-                2772288: "",
-                2786560: "",
-                2813984: "",
-                2835376: "",
-                2858592: "",
+                2752048: "Wind Roar",
+                2772288: "Shine",
+                2786560: "Lore Drone",
+                2813984: "Male Choir Low",
+                2835376: "Male Choir High",
+                2858592: "Spaceosphere",
                 2917648: "Piano Low",
                 2948832: "Piano Mid",
                 2987680: "Piano High",
-                3014464: "",
-                3044368: "",
+                3014464: "Female Choir Low",
+                3044368: "Female Choir High",
                 3077712: "Harp Low",
                 3093248: "Glockenspiel",
-                3114640: "",
+                3114640: "Metal Grind",
                 3119760: "Trumpet",
                 3134064: "Trombone",
                 3153600: "Tuba",
@@ -971,81 +988,104 @@ export const OOT_DESC = {
                 3274304: "Strings Low",
                 3294816: "Strings Mid",
                 3312912: "Strings High",
-                3328512: "",
-                3337392: "",
-                3353872: "",
-                3364672: "",
-                3373584: "",
-                3376208: "",
+                3328512: "Harmonica",
+                3337392: "Nylon Guitar Low",
+                3353872: "Nylon Guitar High",
+                3364672: "Tambourine Edge Slap",
+                3373584: "Tambourine Head Slap",
+                3376208: "Tambourine Head Tap",
                 3385728: "Oboe",
                 3390512: "Bassoon",
-                3395888: "Pizzicato Low",
-                3408880: "Pizzicato High",
-                3422320: "",
-                3462768: "",
+                3395888: "Strings Pizzicato Low",
+                3408880: "Strings Pizzicato High",
+                3422320: "Organ Low",
+                3462768: "Organ High",
                 3479568: "Horn",
-                3510640: "",
-                3524864: "",
-                3526912: "",
-                3562928: "",
-                3590208: "",
-                3646640: "",
-                3676464: "",
-                3723824: "",
-                3743696: "",
-                3757840: "",
+                3510640: "Double Bass Pizzicato",
+                3524864: "Clap",
+                3526912: "Chant 1",
+                3562928: "Chant 2",
+                3590208: "Chant 3",
+                3646640: "Bass Marimba",
+                3676464: "Wind",
+                3723824: "Metal Bell",
+                3743696: "Lute Tambourine 1",
+                3757840: "Lute Tambourine 2",
                 3766880: "Clarinet",
-                3769936: "",
+                3769936: "Harpsichord",
                 3800032: "Marimba Low",
                 3809920: "Marimba High",
-                3818512: "",
-                3851184: "",
-                3865216: "",
-                3883824: "",
-                3887952: "",
-                3894080: "",
-                3897952: "",
-                3940240: "",
-                3963536: "",
-                3973072: "",
-                3978608: "",
-                4004224: "",
-                4008000: "",
-                4011936: "",
-                4015520: "",
-                4024416: "",
-                4034608: "",
-                4045568: "",
-                4049488: "",
-                4052752: "",
-                4062960: "",
-                4071600: "",
-                4079488: "",
-                4096000: "",
-                4115536: "",
-                4117744: "",
-                4120496: "",
-                4132336: "",
-                4142736: "",
-                4162288: "",
+                3818512: "Fantasia",
+                3851184: "Dulcimer Low",
+                3865216: "Dulcimer High",
+                3883824: "Djembe Open",
+                3887952: "Djembe Slap",
+                3894080: "Djembe Bass",
+                3897952: "Gong",
+                3940240: "Windchimes",
+                3963536: "Bent Drum",
+                3973072: "Bamboo Chimes",
+                3978608: "Voice Pad",
+                4004224: "Flute Chant 1",
+                4008000: "Flute Chant 2",
+                4011936: "Flute Chant 3",
+                4015520: "Conga Mute",
+                4024416: "Conga Open",
+                4034608: "Conga Slap",
+                4045568: "Shaker",
+                4049488: "Cowbell",
+                4052752: "Sustain Guitar Low",
+                4062960: "Sustain Guitar Mid",
+                4071600: "Sustain Guitar High",
+                4079488: "Fiddle",
+                4096000: "Bell",
+                4115536: "Cuica Open",
+                4117744: "Cuica Close",
+                4120496: "Banjo Low",
+                4132336: "Banjo High",
+                4142736: "Steel Drum Low",
+                4162288: "Steel Drum High",
             }
         },
-        // I think all of these are not used... but do they hold actually useful samples...?
-        /*2: {
-
+        /* TODO: THERE ARE PROBABLY UNUSED SAMPLES... DOCUMENT THEM */
+        2: {
+            samples: {
+                0: "Enigmatic"
+            }
         },
         3: {
-
+            samples: {
+                0: "Cricket Choir",
+                35776: "Trip Hopping Kick",
+                42384: "Trip Hopping Snare",
+                46000: "String Synth",
+                91264: "Crunch Roar",
+            }
         },
-        4: {
+        /*4: {
 
-        },
+        },*/
         5: {
-
+            samples: {
+                0: "Bent Drum",
+                9536: "Conga Mute",
+                18432: "Conga Slap",
+                29392: "Cuica Open",
+                31600: "Cuica Close",
+                34352: "Bass Marimba"
+            }
         },
         6: {
-
-        },
+            samples: {
+                0: "String Synth",
+                45264: "Duduk",
+                57632: "Conga Mute",
+                66528: "Conga Slap",
+                77488: "Gong",
+                119776: "Windchimes",
+                143072: "Voice Pad"
+            }
+        },/*
         7: {
             
         }*/
